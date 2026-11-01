@@ -175,6 +175,14 @@ func TestParseZCodeDBAggregate(t *testing.T) {
 	if modelStat.CacheReadTokens != 400 || modelStat.CacheCreationTokens != 300 {
 		t.Fatalf("GLM-5.3 cache = read %d write %d, want 400/300", modelStat.CacheReadTokens, modelStat.CacheCreationTokens)
 	}
+	// zcode 的 input 已含缓存读：分母 = input + write = 1300，避免重复计入 read。
+	if got := agg.CostAnalysis.ByModel[0].CacheReadRatio; got < 30.76 || got > 30.78 {
+		t.Fatalf("GLM-5.3 cache read ratio=%f, want ~30.77", got)
+	}
+	// 全局命中率含子代理模型：(400+100) / (1300+250) ≈ 32.26%。
+	if hit := agg.CostAnalysis.Context.CacheHitRate; hit < 32.25 || hit > 32.27 {
+		t.Fatalf("cache hit rate=%f, want ~32.26", hit)
+	}
 	flashStat := agg.CostModelStats["GLM-5.3-Flash"]
 	if flashStat == nil || flashStat.TotalTokens != 300 {
 		t.Fatalf("GLM-5.3-Flash stat = %#v, want 300 tokens", agg.CostModelStats["GLM-5.3-Flash"])

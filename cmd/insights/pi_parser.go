@@ -245,9 +245,9 @@ func recordPiTokenUsage(agg *ProjectAggregate, state *piState, model string, msg
 	}) {
 		recordModelUsageLocked(target, model, total)
 		recordModelTokenBreakdownLocked(target, model, u.Input, u.CacheRead+u.CacheWrite, u.Output, u.Reasoning)
-		recordCodexCostUsageLocked(target, sessionID, projectName, model, u.Input, u.CacheRead, u.CacheWrite, outputTokens, total)
+		recordCodexCostUsageLocked(target, sessionID, projectName, model, u.Input, u.CacheRead, u.CacheWrite, outputTokens, total, false)
 		recordCodexSessionTokenUsage(target, sessionID, projectName, model, timestamp, u.Input, outputTokens, total)
-		recordCodexContextTokenUsage(target, u.Input, u.CacheRead, u.Reasoning, total)
+		recordContextTokenUsage(target, u.Input+u.CacheRead+u.CacheWrite, u.CacheRead, u.Reasoning, total)
 	}
 }
 

@@ -24,6 +24,8 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 	modelStat.OutputTokens += msg.Usage.OutputTokens
 	modelStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
 	modelStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
+	// Claude usage 的 input 不含缓存 token，分母要把读/写都补上。
+	modelStat.CacheInputTokens += msg.Usage.InputTokens + msg.Usage.CacheReadInputTokens + msg.Usage.CacheCreationInputTokens
 	modelStat.ServerToolUseRequests += serverToolUseRequests
 	modelStat.TotalTokens += totalTokens
 	modelStat.Credits += msg.Usage.Credits
@@ -32,6 +34,7 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 	if roundTripMs > 0 {
 		modelStat.TotalRoundTripMs += roundTripMs
 	}
+	recordContextTokenUsage(agg, msg.Usage.InputTokens+msg.Usage.CacheReadInputTokens+msg.Usage.CacheCreationInputTokens, msg.Usage.CacheReadInputTokens, 0, totalTokens)
 
 	projectStat := ensureCostProjectStat(agg, projectName)
 	projectStat.RequestCount++
@@ -152,6 +155,7 @@ func mergeCostModelStat(dst *CostModelStat, src *CostModelStat) {
 	dst.OutputTokens += src.OutputTokens
 	dst.CacheReadTokens += src.CacheReadTokens
 	dst.CacheCreationTokens += src.CacheCreationTokens
+	dst.CacheInputTokens += src.CacheInputTokens
 	dst.ServerToolUseRequests += src.ServerToolUseRequests
 	dst.TotalTokens += src.TotalTokens
 	dst.Credits += src.Credits
@@ -203,6 +207,7 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 		analysis.Currency = rules.Currency
 	}
 
+	cacheInputTotal := 0
 	for _, stat := range agg.CostModelStats {
 		statCopy := *stat
 		if statCopy.RequestCount > 0 {
@@ -215,10 +220,10 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 				statCopy.AvgTTFTMs = float64(statCopy.TotalTTFTMs) / float64(statCopy.RequestCount)
 			}
 		}
-		inputTotal := statCopy.InputTokens + statCopy.CacheReadTokens + statCopy.CacheCreationTokens
-		if inputTotal > 0 {
-			statCopy.CacheReadRatio = float64(statCopy.CacheReadTokens) / float64(inputTotal) * 100
+		if statCopy.CacheInputTokens > 0 {
+			statCopy.CacheReadRatio = float64(statCopy.CacheReadTokens) / float64(statCopy.CacheInputTokens) * 100
 		}
+		cacheInputTotal += statCopy.CacheInputTokens
 		if price, ok := rules.matchPrice(statCopy.Model); ok {
 			inputTokensForCost := statCopy.InputTokens
 			if price.CacheReadInInput {
@@ -275,18 +280,24 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 		analysis.ByModel = append(analysis.ByModel, statCopy)
 	}
 	analysis.Totals.BillableInputTokens = analysis.Totals.InputTokens + analysis.Totals.CacheCreationInputTokens
+	if cacheInputTotal > 0 {
+		analysis.Totals.CacheReadRatio = float64(analysis.Totals.CacheReadInputTokens) / float64(cacheInputTotal) * 100
+	}
 	if analysis.Totals.RequestCount > 0 && analysis.Totals.TotalRoundTripMs > 0 {
 		analysis.Totals.AvgRoundTripMs = float64(analysis.Totals.TotalRoundTripMs) / float64(analysis.Totals.RequestCount)
 		analysis.Totals.OutputTokensPerSec = float64(analysis.Totals.OutputTokens) / (float64(analysis.Totals.TotalRoundTripMs) / 1000.0)
 	}
 	if agg.ContextStats != nil {
 		context := *agg.ContextStats
+		context.TotalInputTokens = analysis.Totals.InputTokens
+		context.TotalCacheCreationTokens = analysis.Totals.CacheCreationInputTokens
 		if context.TokenEvents > 0 {
-			context.AvgInputTokens = float64(analysis.Totals.InputTokens) / float64(context.TokenEvents)
+			// 平均输入按完整 prompt（未缓存输入 + 缓存读 + 缓存写）计算，跨 provider 可比。
+			context.AvgInputTokens = float64(cacheInputTotal) / float64(context.TokenEvents)
 			context.AvgReasoningTokens = float64(context.TotalReasoningTokens) / float64(context.TokenEvents)
 		}
-		if analysis.Totals.InputTokens > 0 {
-			context.CacheHitRate = float64(context.TotalCachedInputTokens) / float64(analysis.Totals.InputTokens) * 100
+		if cacheInputTotal > 0 {
+			context.CacheHitRate = float64(context.TotalCachedInputTokens) / float64(cacheInputTotal) * 100
 		}
 		if analysis.Totals.OutputTokens > 0 {
 			context.ReasoningOutputRatio = float64(context.TotalReasoningTokens) / float64(analysis.Totals.OutputTokens) * 100

@@ -50,13 +50,14 @@ func writeTable(value any, w io.Writer) error {
 			}
 			fmt.Fprintf(w, "请求: %s  积分: %s%s\n\n", formatInt(v.Totals.RequestCount), formatCredits(v.Totals.Credits), estimate)
 		} else {
-			fmt.Fprintf(w, "请求: %s  Token: %s  输出: %s  成本: %s  缓存读取: %s  缓存写入: %s",
+			fmt.Fprintf(w, "请求: %s  Token: %s  输出: %s  成本: %s  缓存读取: %s  缓存写入: %s  缓存读占比: %.1f%%",
 				formatInt(v.Totals.RequestCount),
 				formatCompactInt(v.Totals.TotalTokens),
 				formatCompactInt(v.Totals.OutputTokens),
 				formatCost(v.Totals.CostCNY, v.Totals.CostUSD),
 				formatCompactInt(v.Totals.CacheReadInputTokens),
-				formatCompactInt(v.Totals.CacheCreationInputTokens))
+				formatCompactInt(v.Totals.CacheCreationInputTokens),
+				v.Totals.CacheReadRatio)
 			if v.Totals.Credits > 0 {
 				fmt.Fprintf(w, "  积分: %s", formatCredits(v.Totals.Credits))
 			}
@@ -64,7 +65,7 @@ func writeTable(value any, w io.Writer) error {
 		}
 		writeContextEvidence(w, v.Context)
 		fmt.Fprintln(w, "Top 模型:")
-		fmt.Fprintf(w, "  %-26s %10s %10s %10s %10s %8s\n", "模型", "Token", "缓存读", "缓存写", "成本", "请求")
+		fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", "模型", "Token", "缓存读", "缓存写", "缓存占比", "成本", "请求")
 		for _, item := range v.ByModel {
 			name := modelDisplayLabel(item.Model, item.ModelName)
 			if item.TotalTokens == 0 && item.Credits > 0 {
@@ -73,10 +74,10 @@ func writeTable(value any, w io.Writer) error {
 				if item.EstInputTokens > 0 {
 					estimate = "~" + formatCompactInt(item.EstInputTokens)
 				}
-				fmt.Fprintf(w, "  %-26s %10s %10s %10s %10s %8s\n", name, estimate, "--", "--", formatCredits(item.Credits), formatInt(item.RequestCount))
+				fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", name, estimate, "--", "--", "--", formatCredits(item.Credits), formatInt(item.RequestCount))
 				continue
 			}
-			fmt.Fprintf(w, "  %-26s %10s %10s %10s %10s %8s\n", name, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
+			fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", name, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
 		}
 		writeInsights(w, v.Insights)
 	case cliCommandReport:
@@ -245,7 +246,7 @@ func writeMarkdown(value any, w io.Writer) error {
 				fmt.Fprintf(w, "- 估算输入: ~%s（按 占比×窗口 推算，仅输入侧）\n", formatCompactInt(v.Totals.EstInputTokens))
 			}
 		} else {
-			fmt.Fprintf(w, "- Token: %s\n- 输出: %s\n- 成本: %s\n- 缓存读取: %s\n- 缓存写入: %s\n", formatCompactInt(v.Totals.TotalTokens), formatCompactInt(v.Totals.OutputTokens), formatCost(v.Totals.CostCNY, v.Totals.CostUSD), formatCompactInt(v.Totals.CacheReadInputTokens), formatCompactInt(v.Totals.CacheCreationInputTokens))
+			fmt.Fprintf(w, "- Token: %s\n- 输出: %s\n- 成本: %s\n- 缓存读取: %s\n- 缓存写入: %s\n- 缓存读占比: %.1f%%\n", formatCompactInt(v.Totals.TotalTokens), formatCompactInt(v.Totals.OutputTokens), formatCost(v.Totals.CostCNY, v.Totals.CostUSD), formatCompactInt(v.Totals.CacheReadInputTokens), formatCompactInt(v.Totals.CacheCreationInputTokens), v.Totals.CacheReadRatio)
 			if v.Totals.Credits > 0 {
 				fmt.Fprintf(w, "- 积分: %s\n", formatCredits(v.Totals.Credits))
 			}
@@ -265,7 +266,7 @@ func writeMarkdown(value any, w io.Writer) error {
 				fmt.Fprintf(w, "- `%s`: %s (%s requests)\n", label, metric, formatInt(item.RequestCount))
 				continue
 			}
-			fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s · %s (%s requests)\n", label, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
+			fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s） · %s (%s requests)\n", label, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCommandReport:
@@ -934,6 +935,10 @@ func formatCompactInt(value int) string {
 
 func formatFailureRate(value float64) string {
 	return strconv.FormatFloat(value, 'f', 1, 64)
+}
+
+func formatPercentage(value float64) string {
+	return strconv.FormatFloat(value, 'f', 1, 64) + "%"
 }
 
 func formatCost(cny, usd float64) string {

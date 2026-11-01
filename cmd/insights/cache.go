@@ -27,7 +27,9 @@ import (
 // 该字段（恒 0），不重建则估算输入不展示。
 // 4.25 pi/opencode 的 cacheWrite 计入缓存写入与 CachedInputTokens。
 // 4.26 zcode 的 cache.write 同样计入。
-const CacheVersion = "4.26"
+// 4.27 统一缓存占比分母（input 是否已含 cached 按 provider 区分），
+// 并为 Claude 补齐 ContextStats / 命中率。
+const CacheVersion = "4.27"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

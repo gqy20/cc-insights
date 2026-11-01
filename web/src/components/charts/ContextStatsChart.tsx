@@ -29,11 +29,14 @@ export function ContextStatsChart({
     !!data &&
     ((data.token_events ?? 0) > 0 ||
       (data.context_compactions ?? 0) > 0 ||
-      (data.max_input_tokens ?? 0) > 0)
+      (data.max_input_tokens ?? 0) > 0 ||
+      (data.total_input_tokens ?? 0) > 0)
 
+  // 各 provider 的 input 是否含缓存已在后端归一，这里直接用 totals 拆分。
   const rows = [
+    { key: '输入', value: data?.total_input_tokens ?? 0 },
     { key: '缓存读', value: data?.total_cached_input_tokens ?? 0 },
-    { key: '输入', value: Math.max(0, (data?.token_events ?? 0) * (data?.avg_input_tokens ?? 0) - (data?.total_cached_input_tokens ?? 0)) },
+    { key: '缓存写', value: data?.total_cache_creation_tokens ?? 0 },
     { key: 'reasoning', value: data?.total_reasoning_tokens ?? 0 },
   ]
   const cacheHit = data?.cache_hit_rate ?? 0

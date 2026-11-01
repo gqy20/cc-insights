@@ -593,8 +593,8 @@ func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timest
 		recordModelUsageLocked(target, model, tokens)
 		recordModelTokenBreakdownLocked(target, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.OutputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens)
 		recordCodexSessionTokenUsage(target, sessionID, projectName, model, timestamp, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
-		recordCodexCostUsageLocked(target, sessionID, projectName, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, 0, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
-		recordCodexContextTokenUsage(target, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
+		recordCodexCostUsageLocked(target, sessionID, projectName, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, 0, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens, true)
+		recordContextTokenUsage(target, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
 	}
 	if agg.DailyModelCounts[dateKey] == nil {
 		agg.DailyModelCounts[dateKey] = make(map[string]int)
@@ -607,14 +607,20 @@ func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timest
 }
 
 // recordCodexCostUsageLocked 供 codex/pi/opencode/zcode 共用；没有缓存写入概念的
-// provider 传 cacheCreationTokens=0。
-func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, model string, inputTokens, cacheReadTokens, cacheCreationTokens, outputTokens, totalTokens int) {
+// provider 传 cacheCreationTokens=0。cacheReadInInput 表示源数据的 inputTokens
+// 是否已包含缓存读取（Codex/zcode 是，pi/opencode 否），用于统一占比分母。
+func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, model string, inputTokens, cacheReadTokens, cacheCreationTokens, outputTokens, totalTokens int, cacheReadInInput bool) {
 	modelStat := ensureCostModelStat(agg, model)
 	modelStat.RequestCount++
 	modelStat.InputTokens += inputTokens
 	modelStat.OutputTokens += outputTokens
 	modelStat.CacheReadTokens += cacheReadTokens
 	modelStat.CacheCreationTokens += cacheCreationTokens
+	cacheInputTokens := inputTokens + cacheCreationTokens
+	if !cacheReadInInput {
+		cacheInputTokens += cacheReadTokens
+	}
+	modelStat.CacheInputTokens += cacheInputTokens
 	modelStat.TotalTokens += totalTokens
 
 	projectStat := ensureCostProjectStat(agg, projectName)
@@ -807,7 +813,9 @@ func recordCodexPlanSteps(agg *ProjectAggregate, steps []struct {
 	}
 }
 
-func recordCodexContextTokenUsage(agg *ProjectAggregate, inputTokens, cachedInputTokens, reasoningTokens, totalTokens int) {
+// recordContextTokenUsage 记录上下文规模；inputTokens 是完整 prompt
+// （未缓存输入 + 缓存读 + 缓存写），各 provider 调用前自行归一。
+func recordContextTokenUsage(agg *ProjectAggregate, inputTokens, cachedInputTokens, reasoningTokens, totalTokens int) {
 	context := ensureCodexContextStats(agg)
 	context.TokenEvents++
 	context.TotalCachedInputTokens += cachedInputTokens

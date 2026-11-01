@@ -250,12 +250,14 @@ func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
 		Totals: TokenUsageBreakdown{
 			CacheReadInputTokens:     1500,
 			CacheCreationInputTokens: 300,
+			CacheReadRatio:           80,
 		},
 		ByModel: []CostModelStat{{
 			Model:               "claude-sonnet-4-6",
 			TotalTokens:         2000,
 			CacheReadTokens:     1500,
 			CacheCreationTokens: 300,
+			CacheReadRatio:      75,
 			RequestCount:        2,
 		}},
 	}
@@ -264,7 +266,7 @@ func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
 	if err := writeTable(report, &table); err != nil {
 		t.Fatalf("writeTable: %v", err)
 	}
-	for _, want := range []string{"缓存读", "缓存写", "1.5k", "300"} {
+	for _, want := range []string{"缓存读", "缓存写", "缓存占比", "缓存读占比: 80.0%", "75.0%", "1.5k", "300"} {
 		if !strings.Contains(table.String(), want) {
 			t.Errorf("table output missing %q:\n%s", want, table.String())
 		}
@@ -274,7 +276,7 @@ func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
 	if err := writeMarkdown(report, &markdown); err != nil {
 		t.Fatalf("writeMarkdown: %v", err)
 	}
-	if want := "缓存读 1.5k / 写 300"; !strings.Contains(markdown.String(), want) {
+	if want := "缓存读 1.5k / 写 300（占比 75.0%）"; !strings.Contains(markdown.String(), want) {
 		t.Errorf("markdown output missing %q:\n%s", want, markdown.String())
 	}
 }

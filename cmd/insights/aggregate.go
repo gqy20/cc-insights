@@ -1290,7 +1290,9 @@ func mergeContextStats(dst *ProjectAggregate, src *ContextAnalysisData) {
 	if src.PeakContextRatio > dst.ContextStats.PeakContextRatio {
 		dst.ContextStats.PeakContextRatio = src.PeakContextRatio
 	}
+	dst.ContextStats.TotalInputTokens += src.TotalInputTokens
 	dst.ContextStats.TotalCachedInputTokens += src.TotalCachedInputTokens
+	dst.ContextStats.TotalCacheCreationTokens += src.TotalCacheCreationTokens
 	dst.ContextStats.TotalReasoningTokens += src.TotalReasoningTokens
 	// 上下文构成占比按类别取最大值：max 是单调量，跨文件/跨天合并都不会失真。
 	for name, share := range src.CategoryShares {

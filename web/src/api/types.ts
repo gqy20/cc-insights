@@ -206,6 +206,7 @@ export interface CostByModel {
   output_tokens?: number
   cache_read_input_tokens?: number
   cache_creation_input_tokens?: number
+  cache_read_ratio?: number
   input_cost_cny?: number
   output_cost_cny?: number
   cache_read_cost_cny?: number
@@ -226,7 +227,9 @@ export interface ContextAnalysisData {
   reasoning_output_ratio?: number
   avg_input_tokens?: number
   avg_reasoning_tokens?: number
+  total_input_tokens?: number
   total_cached_input_tokens?: number
+  total_cache_creation_tokens?: number
   total_reasoning_tokens?: number
   [key: string]: unknown
 }

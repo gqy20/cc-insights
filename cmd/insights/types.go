@@ -565,6 +565,8 @@ type TokenUsageBreakdown struct {
 	CacheReadCostUSD     float64 `json:"cache_read_cost_usd,omitempty"`
 	CacheCreationCostUSD float64 `json:"cache_creation_cost_usd,omitempty"`
 	CostUSD              float64 `json:"cost_usd,omitempty"`
+	// CacheReadRatio 缓存读取占全部输入（未缓存输入 + 缓存读 + 缓存写）的比例。
+	CacheReadRatio float64 `json:"cache_read_ratio,omitempty"`
 	// 单请求 round-trip（assistant 行 timestamp 与上一条 message 行 timestamp 之差）
 	// 汇总，反映端到端响应速度。不含首 token 延迟粒度。
 	TotalRoundTripMs   int64   `json:"total_round_trip_ms,omitempty"`
@@ -591,9 +593,12 @@ type CostModelStat struct {
 	ContextRatioSum float64 `json:"context_ratio_sum,omitempty"`
 	// EstInputTokens 是渲染层填充的估算输入 token（Σratio×窗口），非真实计数，
 	// 仅 Qoder 渠道出现；输出侧官方无任何锚点，不做估算。
-	EstInputTokens       int     `json:"est_input_tokens,omitempty"`
-	AvgOutputTokens      float64 `json:"avg_output_tokens"`
-	CacheReadRatio       float64 `json:"cache_read_ratio"`
+	EstInputTokens  int     `json:"est_input_tokens,omitempty"`
+	AvgOutputTokens float64 `json:"avg_output_tokens"`
+	CacheReadRatio  float64 `json:"cache_read_ratio"`
+	// CacheInputTokens 是 CacheReadRatio / CacheHitRate 的分母，按 provider 的
+	// input 语义累加（input 已含 cached 的 provider 不重复计入）。仅内部派生，不输出。
+	CacheInputTokens     int     `json:"-"`
 	InputCostCNY         float64 `json:"input_cost_cny"`
 	OutputCostCNY        float64 `json:"output_cost_cny"`
 	CacheReadCostCNY     float64 `json:"cache_read_cost_cny"`
@@ -673,16 +678,18 @@ type ContextAnalysisData struct {
 	CompactMaxPreTokens int `json:"compact_max_pre_tokens,omitempty"`
 	// PeakContextRatio 是会话内观测到的最高上下文占用比例（Qoder 的
 	// usage.context_usage_ratio；Claude 不下发该字段，保持 0）。
-	PeakContextRatio       float64            `json:"peak_context_ratio,omitempty"`
-	CategoryShares         map[string]float64 `json:"category_shares,omitempty"`
-	MaxInputTokens         int                `json:"max_input_tokens"`
-	MaxTotalTokens         int                `json:"max_total_tokens"`
-	CacheHitRate           float64            `json:"cache_hit_rate"`
-	ReasoningOutputRatio   float64            `json:"reasoning_output_ratio"`
-	AvgInputTokens         float64            `json:"avg_input_tokens"`
-	AvgReasoningTokens     float64            `json:"avg_reasoning_tokens"`
-	TotalCachedInputTokens int                `json:"total_cached_input_tokens"`
-	TotalReasoningTokens   int                `json:"total_reasoning_tokens"`
+	PeakContextRatio         float64            `json:"peak_context_ratio,omitempty"`
+	CategoryShares           map[string]float64 `json:"category_shares,omitempty"`
+	MaxInputTokens           int                `json:"max_input_tokens"`
+	MaxTotalTokens           int                `json:"max_total_tokens"`
+	CacheHitRate             float64            `json:"cache_hit_rate"`
+	ReasoningOutputRatio     float64            `json:"reasoning_output_ratio"`
+	AvgInputTokens           float64            `json:"avg_input_tokens"`
+	AvgReasoningTokens       float64            `json:"avg_reasoning_tokens"`
+	TotalInputTokens         int                `json:"total_input_tokens,omitempty"`
+	TotalCachedInputTokens   int                `json:"total_cached_input_tokens"`
+	TotalCacheCreationTokens int                `json:"total_cache_creation_tokens,omitempty"`
+	TotalReasoningTokens     int                `json:"total_reasoning_tokens"`
 }
 
 // FileAnalysisData 文件与编辑质量分析结果

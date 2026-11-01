@@ -61,6 +61,19 @@ func TestParseProjectsConcurrentOnce_CostAnalysis(t *testing.T) {
 	if agg.CostAnalysis.ByModel[0].AvgOutputTokens != 35 {
 		t.Fatalf("claude avg output=%f, want 35", agg.CostAnalysis.ByModel[0].AvgOutputTokens)
 	}
+	// Claude 的 input 不含缓存：分母 = input + 缓存读 + 缓存写 = 150+500+30。
+	if got := agg.CostAnalysis.ByModel[0].CacheReadRatio; got < 73.5 || got > 73.6 {
+		t.Fatalf("claude cache read ratio=%f, want ~73.53", got)
+	}
+	if got := agg.CostAnalysis.Totals.CacheReadRatio; got < 67.0 || got > 67.1 {
+		t.Fatalf("totals cache read ratio=%f, want ~67.08", got)
+	}
+	if agg.CostAnalysis.Context == nil {
+		t.Fatal("Claude ContextStats should be derived from usage")
+	}
+	if ctx := agg.CostAnalysis.Context; ctx.TokenEvents != 3 || ctx.TotalInputTokens != 230 || ctx.TotalCacheCreationTokens != 35 || ctx.CacheHitRate < 67.0 || ctx.CacheHitRate > 67.1 {
+		t.Fatalf("context=%+v, want events=3 input=230 creation=35 hit~67.08", ctx)
+	}
 
 	if len(agg.CostAnalysis.BySession) < 2 || agg.CostAnalysis.BySession[0].SessionID != "session-a" {
 		t.Fatalf("BySession=%+v, want session-a first", agg.CostAnalysis.BySession)

@@ -64,6 +64,7 @@ export function CostAnalysisChart({
   const cacheCreationCostKey = currency === 'USD' ? 'cache_creation_cost_usd' : 'cache_creation_cost_cny'
   const totalTokens = rows.reduce((s, x) => s + (x.total_tokens ?? 0), 0)
   const totalCost = rows.reduce((s, x) => s + Number(x[costKey] ?? 0), 0)
+  const cacheReadRatio = Number(data?.totals?.cache_read_ratio ?? 0)
   const top = rows[0]
   const isCost = metric === 'cost'
 
@@ -94,7 +95,8 @@ export function CostAnalysisChart({
           <>
             共 <strong>{compact(totalTokens)}</strong> Token、成本{' '}
             <strong>{formatMoney(totalCost, currency)}</strong>（输入 {formatMoney(breakdown.input, currency)} / 输出{' '}
-            {formatMoney(breakdown.output, currency)} / 缓存读 {formatMoney(breakdown.cacheRead, currency)}），主力{' '}
+            {formatMoney(breakdown.output, currency)} / 缓存读 {formatMoney(breakdown.cacheRead, currency)}），
+            缓存读占比 <strong>{cacheReadRatio.toFixed(1)}%</strong>，主力{' '}
             <strong className="font-mono">{top.label}</strong>。
           </>
         ) : loading ? (

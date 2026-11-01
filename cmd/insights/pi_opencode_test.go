@@ -51,6 +51,13 @@ func TestParsePiSessionFileAggregate(t *testing.T) {
 	if cost := agg.CostModelStats["glm/glm-5v-turbo"]; cost == nil || cost.CacheReadTokens != 10 || cost.CacheCreationTokens != 20 {
 		t.Fatalf("CostModelStats=%+v, want cacheRead=10 cacheWrite=20", cost)
 	}
+	// pi 的 input 不含缓存：分母 = input + read + write = 130。
+	if ratio := agg.CostAnalysis.ByModel[0].CacheReadRatio; ratio < 7.69 || ratio > 7.70 {
+		t.Fatalf("cache read ratio=%f, want ~7.69", ratio)
+	}
+	if hit := agg.CostAnalysis.Context.CacheHitRate; hit < 7.69 || hit > 7.70 {
+		t.Fatalf("cache hit rate=%f, want ~7.69", hit)
+	}
 	if agg.DailyModelTokens["2026-07-03"]["glm/glm-5v-turbo"] != 180 {
 		t.Fatalf("DailyModelTokens=%v, want 180", agg.DailyModelTokens)
 	}
@@ -194,6 +201,13 @@ func TestParseOpenCodeStorage(t *testing.T) {
 	}
 	if cost := partAgg.CostModelStats["minimax/MiniMax-M2.1"]; cost == nil || cost.CacheReadTokens != 30 || cost.CacheCreationTokens != 50 {
 		t.Fatalf("CostModelStats=%+v, want cacheRead=30 cacheWrite=50", cost)
+	}
+	// opencode 的 input 不含缓存：分母 = 200 + 30 + 50 = 280。
+	if ratio := partAgg.CostAnalysis.ByModel[0].CacheReadRatio; ratio < 10.71 || ratio > 10.72 {
+		t.Fatalf("cache read ratio=%f, want ~10.71", ratio)
+	}
+	if hit := partAgg.CostAnalysis.Context.CacheHitRate; hit < 10.71 || hit > 10.72 {
+		t.Fatalf("cache hit rate=%f, want ~10.71", hit)
 	}
 }
 
