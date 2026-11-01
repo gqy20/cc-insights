@@ -553,7 +553,17 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 	// Qoder 的 token 恒 0 但有 credits 与上下文峰值，不能落到这条退回路径上丢数据。
 	if data.CostAnalysis == nil ||
 		(data.CostAnalysis.Totals.TotalTokens == 0 && data.CostAnalysis.Totals.Credits == 0 && len(data.ModelUsage) > 0) {
+		// 降级数据源只有 CachedInputTokens：codex 的 cached 就是缓存读；
+		// 其他 provider 的 cached 还含写入，无法拆分时宁可不填，避免误标成读。
+		cacheIsReadOnly := Provider(data.Provider) == ProviderCodex
+		hasUnsplitCache := false
 		for _, model := range limitSlice(data.ModelUsage, limit) {
+			cacheReadTokens := 0
+			if cacheIsReadOnly {
+				cacheReadTokens = model.CachedInputTokens
+			} else if model.CachedInputTokens > 0 {
+				hasUnsplitCache = true
+			}
 			report.ByModel = append(report.ByModel, CostModelStat{
 				Model:           model.Model,
 				ModelName:       model.ModelName,
@@ -561,16 +571,19 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 				TotalTokens:     model.Tokens,
 				InputTokens:     model.InputTokens,
 				OutputTokens:    model.OutputTokens + model.ReasoningOutputTokens,
-				CacheReadTokens: model.CachedInputTokens,
+				CacheReadTokens: cacheReadTokens,
 			})
 			report.Totals.RequestCount += model.Count
 			report.Totals.TotalTokens += model.Tokens
 			report.Totals.InputTokens += model.InputTokens
 			report.Totals.OutputTokens += model.OutputTokens + model.ReasoningOutputTokens
-			report.Totals.CacheReadInputTokens += model.CachedInputTokens
+			report.Totals.CacheReadInputTokens += cacheReadTokens
 		}
 		if len(report.ByModel) > 0 {
 			report.Insights = append(report.Insights, fmt.Sprintf("Token 最高模型是 %s，共 %s。", modelDisplayLabel(report.ByModel[0].Model, report.ByModel[0].ModelName), formatCompactInt(report.ByModel[0].TotalTokens)))
+		}
+		if hasUnsplitCache {
+			report.Insights = append(report.Insights, "降级数据源缺少缓存读写拆分，缓存列未计入；构建完整缓存后可查看。")
 		}
 		return report
 	}

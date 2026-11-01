@@ -294,3 +294,24 @@ func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
 		t.Errorf("markdown output missing %q:\n%s", want, markdown.String())
 	}
 }
+
+func TestBuildCLICostReportDegradedCache(t *testing.T) {
+	pi := buildCLICostReport(&DashboardData{
+		Provider:   string(ProviderPi),
+		ModelUsage: []ModelUsageItem{{Model: "m", Tokens: 100, CachedInputTokens: 40}},
+	}, 10)
+	if got := pi.ByModel[0].CacheReadTokens; got != 0 {
+		t.Fatalf("pi degraded cache read=%d, want 0 (cached includes write)", got)
+	}
+	if !strings.Contains(strings.Join(pi.Insights, " "), "缓存读写拆分") {
+		t.Fatalf("pi insights=%v, want unsplit-cache hint", pi.Insights)
+	}
+
+	codex := buildCLICostReport(&DashboardData{
+		Provider:   string(ProviderCodex),
+		ModelUsage: []ModelUsageItem{{Model: "m", Tokens: 100, CachedInputTokens: 40}},
+	}, 10)
+	if got := codex.ByModel[0].CacheReadTokens; got != 40 {
+		t.Fatalf("codex degraded cache read=%d, want 40", got)
+	}
+}
