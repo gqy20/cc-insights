@@ -51,7 +51,7 @@ tool_name text, status text, error_type text, exit_code integer, destructive int
 		`insert into session (id, directory, path, title, parent_id) values ('sess-sub1', '` + sub + `', '` + sub + `', '子代理任务', 'sess-z1')`,
 		// 主会话 assistant：token 记账主源（message.data.tokens，全历史覆盖）。
 		`insert into message (id, session_id, time_created, sequence, data) values ('msg-a1', 'sess-z1', ` + ms(base) + `, 1,
-'{"role":"assistant","modelID":"GLM-5.3","agent":"zcode-agent","path":{"cwd":"D:\\work\\zcode-demo"},"tokens":{"total":1200,"input":1000,"output":200,"reasoning":50,"cache":{"read":400,"write":0}}}')`,
+'{"role":"assistant","modelID":"GLM-5.3","agent":"zcode-agent","path":{"cwd":"D:\\work\\zcode-demo"},"tokens":{"total":1200,"input":1000,"output":200,"reasoning":50,"cache":{"read":400,"write":300}}}')`,
 		`insert into message (id, session_id, time_created, sequence, data) values ('msg-u1', 'sess-z1', ` + ms(base.Add(-time.Minute)) + `, 0,
 '{"role":"user","agent":"zcode-agent","contextSnapshot":{"envInfo":{"cwd":"D:\\work\\zcode-demo"}}}')`,
 		// 子代理会话的 assistant（agent=zcode-Explore → sidechain，session 归并到主会话）。
@@ -172,12 +172,15 @@ func TestParseZCodeDBAggregate(t *testing.T) {
 	if modelStat == nil || modelStat.RequestCount != 1 || modelStat.TotalTokens != 1200 {
 		t.Fatalf("GLM-5.3 stat = %#v, want 1 request 1200 tokens", agg.CostModelStats["GLM-5.3"])
 	}
+	if modelStat.CacheReadTokens != 400 || modelStat.CacheCreationTokens != 300 {
+		t.Fatalf("GLM-5.3 cache = read %d write %d, want 400/300", modelStat.CacheReadTokens, modelStat.CacheCreationTokens)
+	}
 	flashStat := agg.CostModelStats["GLM-5.3-Flash"]
 	if flashStat == nil || flashStat.TotalTokens != 300 {
 		t.Fatalf("GLM-5.3-Flash stat = %#v, want 300 tokens", agg.CostModelStats["GLM-5.3-Flash"])
 	}
-	if usage := agg.ModelUsage["GLM-5.3"]; usage == nil || usage.Tokens != 1200 || usage.InputTokens != 1000 {
-		t.Fatalf("ModelUsage = %#v, want GLM-5.3 1200 tokens / 1000 input", agg.ModelUsage["GLM-5.3"])
+	if usage := agg.ModelUsage["GLM-5.3"]; usage == nil || usage.Tokens != 1200 || usage.InputTokens != 1000 || usage.CachedInputTokens != 700 {
+		t.Fatalf("ModelUsage = %#v, want GLM-5.3 1200 tokens / 1000 input / 700 cached", agg.ModelUsage["GLM-5.3"])
 	}
 
 	// 请求时长/TTFT 来自 model_usage（token 不重复计）。
