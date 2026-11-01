@@ -74,8 +74,32 @@ type TimeRangeInfo struct {
 
 // DailyTrendData 每日趋势数据
 type DailyTrendData struct {
-	Dates  []string `json:"dates"`
-	Counts []int    `json:"counts"`
+	Dates          []string  `json:"dates"`
+	Counts         []int     `json:"counts"`
+	CacheRead      []int     `json:"cache_read,omitempty"`
+	CacheWrite     []int     `json:"cache_write,omitempty"`
+	CacheReadRatio []float64 `json:"cache_read_ratio,omitempty"`
+}
+
+type dailyCacheSums struct {
+	read  int
+	write int
+	input int
+}
+
+// applyDailyCache 按已排序的 Dates 对齐日级缓存序列（缺失日期补 0）。
+func applyDailyCache(trend *DailyTrendData, sums map[string]dailyCacheSums) {
+	trend.CacheRead = make([]int, len(trend.Dates))
+	trend.CacheWrite = make([]int, len(trend.Dates))
+	trend.CacheReadRatio = make([]float64, len(trend.Dates))
+	for i, date := range trend.Dates {
+		value := sums[date]
+		trend.CacheRead[i] = value.read
+		trend.CacheWrite[i] = value.write
+		if value.input > 0 {
+			trend.CacheReadRatio[i] = float64(value.read) / float64(value.input) * 100
+		}
+	}
 }
 
 // handleDataAPI 处理数据 API 请求
@@ -287,7 +311,7 @@ func buildDataFromParsing(tf TimeFilter, preset string) (*DashboardData, error) 
 	// SessionStats 从已解析的 aggregate 中提取（P0，依赖 projects结果）
 	sessionStats, _ := extractSessionStatsFromAggregate(aggregate)
 
-	dailyTrend := dailyTrendFromActivity(aggregate.DailyActivityList)
+	dailyTrend := dailyTrendFromActivity(aggregate.DailyActivityList, aggregate.DailyRuntime)
 	hourlyCountsMap = hourlyCountsFromItems(aggregate.HourlyData)
 	projectStatsData := buildProjectStatsData(aggregate.Projects, 0, sessionStats, aggregate.SessionAnalysis)
 
@@ -372,7 +396,19 @@ func dailyTrendAndSessionsFromCache(cache *CacheFile) (DailyTrendData, *SessionS
 		}
 	}
 	sortDatesAndCounts(dates, counts)
-	return DailyTrendData{Dates: dates, Counts: counts}, &SessionStats{
+	trend := DailyTrendData{Dates: dates, Counts: counts}
+	sums := make(map[string]dailyCacheSums, len(cache.DailyRuntime))
+	for date, runtime := range cache.DailyRuntime {
+		value := dailyCacheSums{}
+		for _, stat := range runtime.CostModelStats {
+			value.read += stat.CacheReadTokens
+			value.write += stat.CacheCreationTokens
+			value.input += stat.CacheInputTokens
+		}
+		sums[date] = value
+	}
+	applyDailyCache(&trend, sums)
+	return trend, &SessionStats{
 		TotalSessions:   cache.TotalSessions,
 		PeakDate:        peakDate,
 		PeakCount:       peakCount,
@@ -426,14 +462,30 @@ func hourlyAndWorkHoursFromCache(cache *CacheFile) (map[string]int, *WorkHoursSt
 	}
 }
 
-func dailyTrendFromActivity(activity []DailyActivity) DailyTrendData {
+func dailyTrendFromActivity(activity []DailyActivity, runtime map[string]*ProjectAggregate) DailyTrendData {
 	dates := make([]string, 0, len(activity))
 	counts := make([]int, 0, len(activity))
 	for _, day := range activity {
 		dates = append(dates, day.Date)
 		counts = append(counts, day.MessageCount)
 	}
-	return DailyTrendData{Dates: dates, Counts: counts}
+	sortDatesAndCounts(dates, counts)
+	trend := DailyTrendData{Dates: dates, Counts: counts}
+	sums := make(map[string]dailyCacheSums, len(runtime))
+	for date, agg := range runtime {
+		if agg == nil {
+			continue
+		}
+		value := dailyCacheSums{}
+		for _, stat := range agg.CostModelStats {
+			value.read += stat.CacheReadTokens
+			value.write += stat.CacheCreationTokens
+			value.input += stat.CacheInputTokens
+		}
+		sums[date] = value
+	}
+	applyDailyCache(&trend, sums)
+	return trend
 }
 
 func hourlyCountsFromItems(items []HourlyItem) map[string]int {

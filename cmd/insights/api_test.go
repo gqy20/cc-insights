@@ -844,3 +844,27 @@ func TestBuildDataFromCacheUsesSessionAnalysisCount(t *testing.T) {
 		t.Fatalf("project_stats sessions=%+v, want total 2 from session_analysis", data.ProjectStats)
 	}
 }
+
+func TestDailyTrendIncludesCacheSeries(t *testing.T) {
+	runtime := map[string]*ProjectAggregate{
+		"2026-06-01": {
+			CostModelStats: map[string]*CostModelStat{
+				"m": {CacheReadTokens: 60, CacheCreationTokens: 20, CacheInputTokens: 90},
+			},
+		},
+	}
+	trend := dailyTrendFromActivity([]DailyActivity{
+		{Date: "2026-06-02", MessageCount: 2},
+		{Date: "2026-06-01", MessageCount: 1},
+	}, runtime)
+
+	if len(trend.Dates) != 2 || trend.Dates[0] != "2026-06-01" {
+		t.Fatalf("dates=%v, want sorted with 2026-06-01 first", trend.Dates)
+	}
+	if trend.CacheRead[0] != 60 || trend.CacheWrite[0] != 20 || trend.CacheReadRatio[0] < 66.6 || trend.CacheReadRatio[0] > 66.7 {
+		t.Fatalf("cache=%d/%d ratio=%f, want 60/20 ~66.67", trend.CacheRead[0], trend.CacheWrite[0], trend.CacheReadRatio[0])
+	}
+	if trend.CacheRead[1] != 0 || trend.CacheWrite[1] != 0 || trend.CacheReadRatio[1] != 0 {
+		t.Fatalf("missing day cache should be zero, got %d/%d/%f", trend.CacheRead[1], trend.CacheWrite[1], trend.CacheReadRatio[1])
+	}
+}

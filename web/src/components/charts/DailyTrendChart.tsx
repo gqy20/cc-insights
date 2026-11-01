@@ -1,5 +1,6 @@
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -17,21 +18,38 @@ interface Props {
 
 export function DailyTrendChart({ trend, loading }: Props) {
   const hasData = !!trend && trend.counts.length > 0
-  const rows = hasData ? trend.dates.map((d, i) => ({ date: d, count: trend.counts[i] })) : []
+  const rows = hasData
+    ? trend.dates.map((d, i) => ({
+        date: d,
+        count: trend.counts[i],
+        cacheRead: trend.cache_read?.[i] ?? 0,
+        cacheWrite: trend.cache_write?.[i] ?? 0,
+        cacheRatio: trend.cache_read_ratio?.[i] ?? 0,
+      }))
+    : []
   const total = hasData ? trend.counts.reduce((a, b) => a + b, 0) : 0
   const avg = hasData ? Math.round(total / trend.counts.length) : 0
   const peakIdx = hasData ? trend.counts.indexOf(Math.max(...trend.counts)) : -1
+  const hasCache = rows.some((row) => row.cacheRatio > 0)
+  const latestRatio = hasCache ? rows[rows.length - 1].cacheRatio : 0
 
   return (
     <ChartCard
-      title="每日活动趋势"
-      description="按日期汇总消息量，识别活跃峰值与近期走势。"
+      title="每日活动与缓存趋势"
+      description="按日期汇总消息量，并叠加缓存读占比，观察活跃峰值与缓存复用走势。"
       insight={
         hasData ? (
           <>
             共 <strong>{total.toLocaleString()}</strong> 条，日均{' '}
             <strong>{avg.toLocaleString()}</strong>，峰值在{' '}
-            <strong>{trend.dates[peakIdx]}</strong>。
+            <strong>{trend.dates[peakIdx]}</strong>
+            {hasCache ? (
+              <>
+                ，最近一天缓存读占比 <strong>{latestRatio.toFixed(1)}%</strong>。
+              </>
+            ) : (
+              '。'
+            )}
           </>
         ) : loading ? (
           '加载中…'
@@ -53,12 +71,26 @@ export function DailyTrendChart({ trend, loading }: Props) {
               minTickGap={24}
             />
             <YAxis
+              yAxisId="messages"
               stroke="rgb(var(--muted-foreground))"
               fontSize={11}
               tickLine={false}
               axisLine={false}
               width={40}
             />
+            {hasCache && (
+              <YAxis
+                yAxisId="cache"
+                orientation="right"
+                domain={[0, 100]}
+                stroke="rgb(var(--muted-foreground))"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+                width={44}
+                tickFormatter={(value: number) => `${value}%`}
+              />
+            )}
             <Tooltip
               contentStyle={{
                 background: 'rgb(var(--card))',
@@ -67,8 +99,13 @@ export function DailyTrendChart({ trend, loading }: Props) {
                 fontSize: 12,
               }}
               labelStyle={{ color: 'rgb(var(--foreground))' }}
+              formatter={(value: number, name: string) =>
+                name === '缓存读占比' ? [`${Number(value).toFixed(1)}%`, name] : [value, name]
+              }
             />
+            <Legend wrapperStyle={{ fontSize: 11 }} />
             <Line
+              yAxisId="messages"
               type="monotone"
               dataKey="count"
               name="消息数"
@@ -77,6 +114,19 @@ export function DailyTrendChart({ trend, loading }: Props) {
               dot={false}
               activeDot={{ r: 4 }}
             />
+            {hasCache && (
+              <Line
+                yAxisId="cache"
+                type="monotone"
+                dataKey="cacheRatio"
+                name="缓存读占比"
+                stroke="rgb(22 163 74)"
+                strokeWidth={2}
+                strokeDasharray="4 3"
+                dot={false}
+                activeDot={{ r: 4 }}
+              />
+            )}
           </LineChart>
         </ResponsiveContainer>
       ) : (

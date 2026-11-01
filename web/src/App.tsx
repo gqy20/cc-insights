@@ -17,6 +17,7 @@ import { FileAnalysisChart } from '@/components/charts/FileAnalysisChart'
 import { ToolModelFailureChart } from '@/components/charts/ToolModelFailureChart'
 import { ToolPerformanceChart } from '@/components/charts/ToolPerformanceChart'
 import { CostAnalysisChart } from '@/components/charts/CostAnalysisChart'
+import { CacheDimensionChart } from '@/components/charts/CacheDimensionChart'
 import { ContextStatsChart } from '@/components/charts/ContextStatsChart'
 import { SessionChart } from '@/components/charts/SessionChart'
 import { SessionAnalysisChart } from '@/components/charts/SessionAnalysisChart'
@@ -188,6 +189,9 @@ function App() {
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="xl:col-span-2">
             <CostAnalysisChart data={dashboard.data?.cost_analysis} loading={dashboard.isLoading} />
+          </div>
+          <div className="xl:col-span-2">
+            <CacheDimensionChart data={dashboard.data?.cost_analysis} loading={dashboard.isLoading} />
           </div>
           <ContextStatsChart data={dashboard.data?.cost_analysis?.context} loading={dashboard.isLoading} />
         </section>

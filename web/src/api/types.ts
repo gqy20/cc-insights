@@ -64,6 +64,9 @@ export interface OverviewData {
 export interface DailyTrend {
   dates: string[]
   counts: number[]
+  cache_read?: number[]
+  cache_write?: number[]
+  cache_read_ratio?: number[]
 }
 
 // /api/version —— 构建版本（由 Go -ldflags -X main.version 注入）
@@ -219,6 +222,22 @@ export interface CostByModel {
   cache_creation_cost_usd?: number
   cost_usd?: number
 }
+export interface CostByProject {
+  project: string
+  total_tokens?: number
+  cache_read_input_tokens?: number
+  cache_creation_input_tokens?: number
+  cache_read_ratio?: number
+}
+export interface CostBySession {
+  session_id: string
+  project?: string
+  model?: string
+  total_tokens?: number
+  cache_read_input_tokens?: number
+  cache_creation_input_tokens?: number
+  cache_read_ratio?: number
+}
 export interface ContextAnalysisData {
   token_events?: number
   context_compactions?: number
@@ -240,7 +259,8 @@ export interface CostAnalysisData {
   context?: ContextAnalysisData
   totals?: Record<string, number>
   by_model?: CostByModel[]
-  by_project?: CostByModel[]
+  by_project?: CostByProject[]
+  by_session?: CostBySession[]
   [key: string]: unknown
 }
 export interface SessionStats {
