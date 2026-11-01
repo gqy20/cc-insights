@@ -242,3 +242,39 @@ func TestFlagRestriction_SumRejectsReason(t *testing.T) {
 		t.Fatal("runCLI sum --reason should error: reason is not a sum flag")
 	}
 }
+
+func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
+	report := cliCostReport{
+		Provider:  string(ProviderClaude),
+		TimeRange: TimeRangeInfo{Preset: "7d"},
+		Totals: TokenUsageBreakdown{
+			CacheReadInputTokens:     1500,
+			CacheCreationInputTokens: 300,
+		},
+		ByModel: []CostModelStat{{
+			Model:               "claude-sonnet-4-6",
+			TotalTokens:         2000,
+			CacheReadTokens:     1500,
+			CacheCreationTokens: 300,
+			RequestCount:        2,
+		}},
+	}
+
+	var table bytes.Buffer
+	if err := writeTable(report, &table); err != nil {
+		t.Fatalf("writeTable: %v", err)
+	}
+	for _, want := range []string{"缓存读", "缓存写", "1.5k", "300"} {
+		if !strings.Contains(table.String(), want) {
+			t.Errorf("table output missing %q:\n%s", want, table.String())
+		}
+	}
+
+	var markdown bytes.Buffer
+	if err := writeMarkdown(report, &markdown); err != nil {
+		t.Fatalf("writeMarkdown: %v", err)
+	}
+	if want := "缓存读 1.5k / 写 300"; !strings.Contains(markdown.String(), want) {
+		t.Errorf("markdown output missing %q:\n%s", want, markdown.String())
+	}
+}
