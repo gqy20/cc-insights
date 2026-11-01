@@ -593,7 +593,7 @@ func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timest
 		recordModelUsageLocked(target, model, tokens)
 		recordModelTokenBreakdownLocked(target, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.OutputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens)
 		recordCodexSessionTokenUsage(target, sessionID, projectName, model, timestamp, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
-		recordCodexCostUsageLocked(target, sessionID, projectName, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
+		recordCodexCostUsageLocked(target, sessionID, projectName, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, 0, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
 		recordCodexContextTokenUsage(target, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
 	}
 	if agg.DailyModelCounts[dateKey] == nil {
@@ -606,12 +606,15 @@ func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timest
 	agg.DailyModelTokens[dateKey][model] += tokens
 }
 
-func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, model string, inputTokens, cachedInputTokens, outputTokens, totalTokens int) {
+// recordCodexCostUsageLocked 供 codex/pi/opencode/zcode 共用；没有缓存写入概念的
+// provider 传 cacheCreationTokens=0。
+func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, model string, inputTokens, cacheReadTokens, cacheCreationTokens, outputTokens, totalTokens int) {
 	modelStat := ensureCostModelStat(agg, model)
 	modelStat.RequestCount++
 	modelStat.InputTokens += inputTokens
 	modelStat.OutputTokens += outputTokens
-	modelStat.CacheReadTokens += cachedInputTokens
+	modelStat.CacheReadTokens += cacheReadTokens
+	modelStat.CacheCreationTokens += cacheCreationTokens
 	modelStat.TotalTokens += totalTokens
 
 	projectStat := ensureCostProjectStat(agg, projectName)

@@ -480,7 +480,7 @@ func recordZCodeTokenUsageLocked(agg *ProjectAggregate, sessionID, project, mode
 		recordModelUsageLocked(target, model, tokens.Total)
 		recordModelTokenBreakdownLocked(target, model, tokens.Input, tokens.Cache.Read, tokens.Output, tokens.Reasoning)
 		recordCodexSessionTokenUsage(target, sessionID, project, model, ts, tokens.Input, outputWithReasoning, tokens.Total)
-		recordCodexCostUsageLocked(target, sessionID, project, model, tokens.Input, tokens.Cache.Read, outputWithReasoning, tokens.Total)
+		recordCodexCostUsageLocked(target, sessionID, project, model, tokens.Input, tokens.Cache.Read, 0, outputWithReasoning, tokens.Total)
 		recordCodexContextTokenUsage(target, tokens.Input, tokens.Cache.Read, tokens.Reasoning, tokens.Total)
 	}
 	if agg.DailyModelCounts[dateKey] == nil {

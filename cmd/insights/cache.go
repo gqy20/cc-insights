@@ -25,7 +25,8 @@ import (
 // 同批引入 credits 与上下文峰值（Qoder）、compact_boundary 压缩代价（Claude+Qoder）。
 // 4.24 qoder 估算输入 token：CostModelStats 新增 context_ratio_sum 累加，旧缓存没有
 // 该字段（恒 0），不重建则估算输入不展示。
-const CacheVersion = "4.24"
+// 4.25 pi/opencode 的 cacheWrite 计入缓存写入与 CachedInputTokens。
+const CacheVersion = "4.25"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

@@ -540,8 +540,8 @@ func recordOpenCodeStepUsage(agg *ProjectAggregate, idx *openCodeIndex, p *openC
 		Project: projectName, SessionID: sessionID, Model: model, Timestamp: ts,
 	}) {
 		recordModelUsageLocked(target, model, total)
-		recordModelTokenBreakdownLocked(target, model, p.Tokens.Input, p.Tokens.Cache.Read, p.Tokens.Output, p.Tokens.Reasoning)
-		recordCodexCostUsageLocked(target, sessionID, projectName, model, p.Tokens.Input, p.Tokens.Cache.Read, outputTokens, total)
+		recordModelTokenBreakdownLocked(target, model, p.Tokens.Input, p.Tokens.Cache.Read+p.Tokens.Cache.Write, p.Tokens.Output, p.Tokens.Reasoning)
+		recordCodexCostUsageLocked(target, sessionID, projectName, model, p.Tokens.Input, p.Tokens.Cache.Read, p.Tokens.Cache.Write, outputTokens, total)
 		recordCodexSessionTokenUsage(target, sessionID, projectName, model, ts, p.Tokens.Input, outputTokens, total)
 		recordCodexContextTokenUsage(target, p.Tokens.Input, p.Tokens.Cache.Read, p.Tokens.Reasoning, total)
 	}
