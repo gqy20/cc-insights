@@ -183,6 +183,8 @@ func diagnosticTriggerValue(finding diagnosticFinding) string {
 		return evidenceValue(finding, "吞吐")
 	case finding.ID == "context.project.token_concentration":
 		return evidenceValue(finding, "占比")
+	case finding.ID == "context.cache.low_read_ratio":
+		return evidenceValue(finding, "占比")
 	case finding.ID == "context.session.large_token":
 		return evidenceValue(finding, "Token")
 	case finding.ID == "workflow.session.long_running":
@@ -1127,6 +1129,45 @@ func buildContextDiagnostics(data *DashboardData) []diagnosticFinding {
 				Confidence: "medium",
 			})
 		}
+	}
+	if totals := data.CostAnalysis.Totals; totals.TotalTokens >= 1_000_000 && totals.RequestCount >= 100 && totals.CacheReadRatio < 20 {
+		worstModel := ""
+		worstRatio := 100.0
+		for _, model := range data.CostAnalysis.ByModel {
+			if model.TotalTokens < 200_000 {
+				continue
+			}
+			if model.CacheReadRatio < worstRatio {
+				worstModel = model.Model
+				worstRatio = model.CacheReadRatio
+			}
+		}
+		evidence := []diagnosticEvidence{
+			{Label: "占比", Value: formatFailureRate(totals.CacheReadRatio) + "%"},
+			{Label: "Token", Value: formatCompactInt(totals.TotalTokens)},
+			{Label: "请求数", Value: formatInt(totals.RequestCount)},
+		}
+		if worstModel != "" {
+			evidence = append(evidence,
+				diagnosticEvidence{Label: "模型", Value: worstModel},
+				diagnosticEvidence{Label: "模型缓存占比", Value: formatFailureRate(worstRatio) + "%"},
+			)
+		}
+		findings = append(findings, diagnosticFinding{
+			ID:             "context.cache.low_read_ratio",
+			Category:       "context",
+			Severity:       "medium",
+			Title:          "缓存读取占比偏低",
+			Summary:        fmt.Sprintf("缓存读占比 %s%%，总 Token %s；最低模型 %s。", formatFailureRate(totals.CacheReadRatio), formatCompactInt(totals.TotalTokens), firstNonEmpty(worstModel, "unknown")),
+			Evidence:       evidence,
+			Interpretation: "prompt cache 复用不足时，大段系统提示、工具定义和项目说明会反复按未缓存输入计费，并增加首 token 延迟。",
+			NextSteps: []string{
+				"保持 system prompt、工具定义和项目说明的前缀稳定，避免每轮插入变化内容。",
+				"检查模型/渠道是否支持 prompt caching，以及缓存 TTL 是否短于会话间隔。",
+				"用 tok 查看 by_model 的缓存读写与占比，确认成本是否集中在少数模型。",
+			},
+			Confidence: "medium",
+		})
 	}
 	if len(data.CostAnalysis.BySession) > 0 {
 		top := data.CostAnalysis.BySession[0]

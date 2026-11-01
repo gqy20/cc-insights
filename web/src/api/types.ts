@@ -206,6 +206,7 @@ export interface CostByModel {
   output_tokens?: number
   cache_read_input_tokens?: number
   cache_creation_input_tokens?: number
+  cache_creation_1h_input_tokens?: number
   cache_read_ratio?: number
   input_cost_cny?: number
   output_cost_cny?: number

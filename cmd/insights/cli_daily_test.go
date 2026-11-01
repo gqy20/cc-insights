@@ -31,8 +31,14 @@ func TestDailyDigestRowsAndFile(t *testing.T) {
 	if row.Date != "2026-07-03" || row.Messages != 3 {
 		t.Fatalf("row = %+v, want date=2026-07-03 messages=3", row)
 	}
-	if row.Models["glm/glm-5v-turbo"].Count != 3 {
-		t.Fatalf("models = %+v, want glm count=3", row.Models)
+	if m := row.Models["glm/glm-5v-turbo"]; m.Count != 3 || m.CacheRead != 10 || m.CacheWrite != 20 {
+		t.Fatalf("models = %+v, want glm count=3 cacheRead=10 cacheWrite=20", row.Models)
+	}
+	if row.CacheRead != 10 || row.CacheWrite != 20 {
+		t.Fatalf("row cache=%d/%d, want 10/20", row.CacheRead, row.CacheWrite)
+	}
+	if p := row.Projects["/tmp/pi-project"]; p.CacheRead != 10 || p.CacheWrite != 20 {
+		t.Fatalf("project cache=%+v, want read=10 write=20", p)
 	}
 	if row.TZ == "" || row.ExportedAt == "" {
 		t.Fatalf("tz/exported_at missing: %+v", row)

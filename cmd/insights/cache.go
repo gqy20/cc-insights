@@ -30,7 +30,8 @@ import (
 // 4.27 统一缓存占比分母（input 是否已含 cached 按 provider 区分），
 // 并为 Claude 补齐 ContextStats / 命中率。
 // 4.28 项目/会话/agent 成本统计补充缓存读写与占比。
-const CacheVersion = "4.28"
+// 4.29 Claude cache_creation 5m/1h 分档与差异化计价。
+const CacheVersion = "4.29"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

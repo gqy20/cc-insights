@@ -35,6 +35,7 @@ type pricingTier struct {
 	Output             *float64 `yaml:"output"`
 	CacheRead          *float64 `yaml:"cache_read"`
 	CacheCreation      *float64 `yaml:"cache_creation"`
+	CacheCreation1h    *float64 `yaml:"cache_creation_1h"`
 	Currency           string   `yaml:"currency"`
 	CacheReadInInput   *bool    `yaml:"cache_read_in_input"`
 	CacheCreationPrice *bool    `yaml:"cache_creation_price"`
@@ -47,6 +48,7 @@ type resolvedPrice struct {
 	Output             float64
 	CacheRead          float64
 	CacheCreation      float64
+	CacheCreation1h    float64
 	Currency           string
 	CacheReadInInput   bool
 	CacheCreationPrice bool
@@ -191,6 +193,19 @@ func parsePricingRules(data []byte, source string) (*pricingRulesSet, error) {
 }
 
 // matchPrice 按 精确(models) → 最长前缀(prefixes) → default 匹配，并应用缺省派生。
+// lookupTier 精确命中 → 最长前缀命中；用于先按完整 model 匹配，再按裸模型名回退。
+func (r *pricingRulesSet) lookupTier(model string) (pricingTier, bool) {
+	if t, ok := r.Models[model]; ok {
+		return t, true
+	}
+	for _, pe := range r.Prefixes {
+		if strings.HasPrefix(model, pe.prefix) {
+			return pe.tier, true
+		}
+	}
+	return pricingTier{}, false
+}
+
 // 缺省派生：cache_read 未设 → input×0.1；cache_creation 未设 → input×1.25。
 // input/output 在 tier/default 均缺时用硬编码兜底（5.0 / 20.0），保证总有价可算。
 // 第二个返回值恒为 true（除非 rules 为 nil），便于调用方忽略 ok。
@@ -200,14 +215,13 @@ func (r *pricingRulesSet) matchPrice(model string) (resolvedPrice, bool) {
 	}
 
 	tier := r.Default
-	if t, ok := r.Models[model]; ok {
+	if t, ok := r.lookupTier(model); ok {
 		tier = t
-	} else {
-		for _, pe := range r.Prefixes {
-			if strings.HasPrefix(model, pe.prefix) {
-				tier = pe.tier
-				break
-			}
+	} else if idx := strings.LastIndex(model, "/"); idx >= 0 && idx < len(model)-1 {
+		// pi/opencode 的 model 常带渠道前缀（如 minimax-cn/MiniMax-M2.7），
+		// 整串匹配失败时退回裸模型名，避免全部落到 default 价。
+		if t, ok := r.lookupTier(model[idx+1:]); ok {
+			tier = t
 		}
 	}
 
@@ -215,6 +229,8 @@ func (r *pricingRulesSet) matchPrice(model string) (resolvedPrice, bool) {
 	out := valf(tier.Output, valf(r.Default.Output, 20.0))
 	cr := valf(tier.CacheRead, in*0.1)
 	cc := valf(tier.CacheCreation, in*1.25)
+	// Anthropic 1h 缓存写入为 input 的 2×，相对默认 5m（1.25×）即 1.6 倍。
+	cc1h := valf(tier.CacheCreation1h, cc*1.6)
 	currency := strings.TrimSpace(tier.Currency)
 	if currency == "" {
 		currency = strings.TrimSpace(r.Default.Currency)
@@ -227,6 +243,7 @@ func (r *pricingRulesSet) matchPrice(model string) (resolvedPrice, bool) {
 		Output:             out,
 		CacheRead:          cr,
 		CacheCreation:      cc,
+		CacheCreation1h:    cc1h,
 		Currency:           strings.ToUpper(currency),
 		CacheReadInInput:   valb(tier.CacheReadInInput, valb(r.Default.CacheReadInInput, false)),
 		CacheCreationPrice: valb(tier.CacheCreationPrice, valb(r.Default.CacheCreationPrice, true)),

@@ -50,6 +50,11 @@ rules:
     threshold: 项目 token >= 100k 且占比 >= 40%
     source: cost_analysis.by_project
     rationale: Token 集中说明该项目的上下文读取或重复探索成本较高。
+  - id: context.cache.low_read_ratio
+    metric: cache_read_ratio
+    threshold: 总 token >= 1M、请求 >= 100 且缓存读占比 < 20%
+    source: cost_analysis.totals / cost_analysis.by_model
+    rationale: 缓存读取占比偏低说明 prompt 前缀复用不足，输入会反复按未缓存价格计费。
   - id: context.session.large_token
     metric: session_total_tokens
     threshold: 单 session token >= 200k

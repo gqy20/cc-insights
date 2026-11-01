@@ -27,6 +27,11 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 	modelStat.OutputTokens += msg.Usage.OutputTokens
 	modelStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
 	modelStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
+	oneHourTokens := msg.Usage.CacheCreation.Ephemeral1hInputTokens
+	if oneHourTokens > msg.Usage.CacheCreationInputTokens {
+		oneHourTokens = msg.Usage.CacheCreationInputTokens
+	}
+	modelStat.CacheCreation1hTokens += oneHourTokens
 	modelStat.CacheInputTokens += cacheInputTokens
 	modelStat.ServerToolUseRequests += serverToolUseRequests
 	modelStat.TotalTokens += totalTokens
@@ -166,6 +171,7 @@ func mergeCostModelStat(dst *CostModelStat, src *CostModelStat) {
 	dst.OutputTokens += src.OutputTokens
 	dst.CacheReadTokens += src.CacheReadTokens
 	dst.CacheCreationTokens += src.CacheCreationTokens
+	dst.CacheCreation1hTokens += src.CacheCreation1hTokens
 	dst.CacheInputTokens += src.CacheInputTokens
 	dst.ServerToolUseRequests += src.ServerToolUseRequests
 	dst.TotalTokens += src.TotalTokens
@@ -253,13 +259,20 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 				inputTokensForCost = 0
 			}
 			cacheCreationPrice := price.CacheCreation
+			cacheCreation1hPrice := price.CacheCreation1h
 			if !price.CacheCreationPrice {
 				cacheCreationPrice = 0
+				cacheCreation1hPrice = 0
 			}
+			oneHourTokens := statCopy.CacheCreation1hTokens
+			if oneHourTokens > statCopy.CacheCreationTokens {
+				oneHourTokens = statCopy.CacheCreationTokens
+			}
+			fiveMinuteTokens := statCopy.CacheCreationTokens - oneHourTokens
 			inputCost := float64(inputTokensForCost) * price.Input / 1e6
 			outputCost := float64(statCopy.OutputTokens) * price.Output / 1e6
 			cacheReadCost := float64(statCopy.CacheReadTokens) * price.CacheRead / 1e6
-			cacheCreationCost := float64(statCopy.CacheCreationTokens) * cacheCreationPrice / 1e6
+			cacheCreationCost := (float64(fiveMinuteTokens)*cacheCreationPrice + float64(oneHourTokens)*cacheCreation1hPrice) / 1e6
 			totalCost := inputCost + outputCost + cacheReadCost + cacheCreationCost
 			if strings.EqualFold(price.Currency, "USD") {
 				statCopy.InputCostUSD = inputCost

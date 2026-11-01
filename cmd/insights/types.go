@@ -583,6 +583,7 @@ type CostModelStat struct {
 	OutputTokens          int    `json:"output_tokens"`
 	CacheReadTokens       int    `json:"cache_read_input_tokens"`
 	CacheCreationTokens   int    `json:"cache_creation_input_tokens"`
+	CacheCreation1hTokens int    `json:"cache_creation_1h_input_tokens,omitempty"`
 	ServerToolUseRequests int    `json:"server_tool_use_requests"`
 	TotalTokens           int    `json:"total_tokens"`
 	// Credits 是 Qoder 口径的消耗（token 恒 0，无法按单价折算现金）。
@@ -1317,7 +1318,11 @@ type MessageUsage struct {
 	OutputTokens             int `json:"output_tokens"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-	ServerToolUse            struct {
+	CacheCreation            struct {
+		Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens"`
+		Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+	ServerToolUse struct {
 		WebSearchRequests int `json:"web_search_requests"`
 		WebFetchRequests  int `json:"web_fetch_requests"`
 	} `json:"server_tool_use"`

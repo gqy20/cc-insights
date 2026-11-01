@@ -128,3 +128,22 @@ func costAssistantRecord(cwd, sessionID string, ts time.Time, model string, isSi
 	return `{"type":"assistant","cwd":"` + cwd + `","sessionId":"` + sessionID + `","isSidechain":` + sidechain + agentField + `,"timestamp":"` + ts.Format(time.RFC3339Nano) + `","message":{"model":"` + model + `","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":` +
 		strconv.Itoa(input) + `,"output_tokens":` + strconv.Itoa(output) + `,"cache_read_input_tokens":` + strconv.Itoa(cacheRead) + `,"cache_creation_input_tokens":` + strconv.Itoa(cacheCreation) + `,"server_tool_use":{"web_search_requests":` + strconv.Itoa(webSearch) + `,"web_fetch_requests":` + strconv.Itoa(webFetch) + `}}}}`
 }
+
+func TestClaudeCacheCreation1hSplit(t *testing.T) {
+	agg := newProjectAggregate()
+	var msg AssistantMessage
+	msg.Model = "glm-5v-turbo"
+	msg.Usage.CacheCreationInputTokens = 300
+	msg.Usage.CacheCreation.Ephemeral5mInputTokens = 100
+	msg.Usage.CacheCreation.Ephemeral1hInputTokens = 200
+	recordCostUsageLocked(agg, msg, ProjectRecord{SessionID: "s1"}, "p", 0)
+	agg.finalize()
+
+	if len(agg.CostAnalysis.ByModel) != 1 {
+		t.Fatalf("ByModel=%+v, want 1 model", agg.CostAnalysis.ByModel)
+	}
+	stat := agg.CostAnalysis.ByModel[0]
+	if stat.CacheCreationTokens != 300 || stat.CacheCreation1hTokens != 200 {
+		t.Fatalf("creation=%d 1h=%d, want 300/200", stat.CacheCreationTokens, stat.CacheCreation1hTokens)
+	}
+}

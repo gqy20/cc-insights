@@ -27,16 +27,18 @@ const dailyDigestSchemaVersion = 2
 // dailyDigestRow 每日×渠道消耗行。
 // v2 新增：failures/suspected/missing、failure_reasons、hourly、projects。
 type dailyDigestRow struct {
-	V         int                       `json:"v"`
-	Device    string                    `json:"device"`
-	Provider  string                    `json:"provider"`
-	Date      string                    `json:"date"`
-	TZ        string                    `json:"tz"`
-	Messages  int                       `json:"messages"`
-	Sessions  int                       `json:"sessions"`
-	ToolCalls int                       `json:"tool_calls"`
-	Tokens    int                       `json:"tokens"`
-	Models    map[string]dailyModelStat `json:"models,omitempty"`
+	V          int                       `json:"v"`
+	Device     string                    `json:"device"`
+	Provider   string                    `json:"provider"`
+	Date       string                    `json:"date"`
+	TZ         string                    `json:"tz"`
+	Messages   int                       `json:"messages"`
+	Sessions   int                       `json:"sessions"`
+	ToolCalls  int                       `json:"tool_calls"`
+	Tokens     int                       `json:"tokens"`
+	CacheRead  int                       `json:"cache_read,omitempty"`
+	CacheWrite int                       `json:"cache_write,omitempty"`
+	Models     map[string]dailyModelStat `json:"models,omitempty"`
 	// 质量：确认失败 / 疑似（仅文本命中，不计入失败率）/ 无结果
 	Failures  int `json:"failures"`
 	Suspected int `json:"suspected"`
@@ -51,13 +53,17 @@ type dailyDigestRow struct {
 }
 
 type dailyProjectStat struct {
-	Messages int `json:"messages"`
-	Tokens   int `json:"tokens"`
+	Messages   int `json:"messages"`
+	Tokens     int `json:"tokens"`
+	CacheRead  int `json:"cache_read,omitempty"`
+	CacheWrite int `json:"cache_write,omitempty"`
 }
 
 type dailyModelStat struct {
-	Count  int `json:"count"`
-	Tokens int `json:"tokens"`
+	Count      int `json:"count"`
+	Tokens     int `json:"tokens"`
+	CacheRead  int `json:"cache_read,omitempty"`
+	CacheWrite int `json:"cache_write,omitempty"`
 }
 
 // digestDeviceName 导出设备名：--device 优先，默认 hostname。
@@ -139,6 +145,15 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 					}
 					row.Reasons[stat.Category+"/"+stat.Reason] += stat.Count
 				}
+				for model, stat := range runtime.CostModelStats {
+					row.CacheRead += stat.CacheReadTokens
+					row.CacheWrite += stat.CacheCreationTokens
+					if m, ok := row.Models[model]; ok {
+						m.CacheRead = stat.CacheReadTokens
+						m.CacheWrite = stat.CacheCreationTokens
+						row.Models[model] = m
+					}
+				}
 			}
 			// 各项目当日 token（日级项目 runtime 的模型用量求和）
 			if projects, ok := cache.DailyProjectRuntime[date]; ok && len(row.Projects) > 0 {
@@ -149,6 +164,10 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 					stat := row.Projects[project]
 					for _, usage := range snapshot.ModelUsage {
 						stat.Tokens += usage.Tokens
+					}
+					for _, costStat := range snapshot.CostModelStats {
+						stat.CacheRead += costStat.CacheReadTokens
+						stat.CacheWrite += costStat.CacheCreationTokens
 					}
 					row.Projects[project] = stat
 				}

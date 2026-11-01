@@ -222,3 +222,28 @@ func hasFindingWithExamplesAndActions(items []diagnosticFinding) bool {
 	}
 	return false
 }
+
+func TestBuildContextDiagnosticsLowCacheRatio(t *testing.T) {
+	data := &DashboardData{CostAnalysis: &CostAnalysisData{
+		Totals: TokenUsageBreakdown{TotalTokens: 2_000_000, RequestCount: 200, CacheReadInputTokens: 200_000, CacheReadRatio: 10},
+		ByModel: []CostModelStat{{
+			Model: "m", TotalTokens: 2_000_000, CacheReadTokens: 200_000, CacheReadRatio: 10, RequestCount: 200,
+		}},
+	}}
+	found := false
+	for _, finding := range buildContextDiagnostics(data) {
+		if finding.ID == "context.cache.low_read_ratio" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("expected context.cache.low_read_ratio finding")
+	}
+
+	data.CostAnalysis.Totals.CacheReadRatio = 80
+	for _, finding := range buildContextDiagnostics(data) {
+		if finding.ID == "context.cache.low_read_ratio" {
+			t.Fatal("high cache ratio should not trigger finding")
+		}
+	}
+}
