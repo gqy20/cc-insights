@@ -125,6 +125,20 @@ provider 说明：
 | `all` | 各渠道默认目录 | 上述全部合并 | 跨渠道合并视图，不落盘 |
 | `auto` | 按 `--data` 目录检测 | 按目录特征识别 | 适合显式传入数据目录时自动识别 |
 
+缓存统计口径：
+
+| Provider | 缓存读来源 | 缓存写来源 | `input` 是否含缓存读 |
+|----------|------------|------------|----------------------|
+| `claude` | `cache_read_input_tokens` | `cache_creation_input_tokens`（含 5m/1h 分档） | 否 |
+| `codex` | `cached_input_tokens` | 无 | 是 |
+| `opencode` | `tokens.cache.read` | `tokens.cache.write` | 否 |
+| `pi` | `usage.cacheRead` | `usage.cacheWrite` | 否 |
+| `zcode` | `tokens.cache.read` | `tokens.cache.write` | 是 |
+
+`缓存读占比 = 缓存读 / (未缓存输入 + 缓存读 + 缓存写)`，因此不同 provider 的
+`tok`/Web 成本卡可直接横向比较。模型名带渠道前缀（如 `minimax-cn/MiniMax-M2.7`）
+定价匹配时会回退到裸模型名。
+
 可用 `--data` 指定任意目录：
 
 ```
