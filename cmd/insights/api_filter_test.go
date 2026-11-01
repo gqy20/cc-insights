@@ -336,3 +336,21 @@ func TestApplyDashboardFilterUsesDailySessionRuntime(t *testing.T) {
 		t.Fatalf("daily coverage = %+v, want exact", data.Coverage["dailyTrend"])
 	}
 }
+
+func TestRecomputeCostTotalsKeepsCacheFields(t *testing.T) {
+	cost := &CostAnalysisData{
+		Totals: TokenUsageBreakdown{CacheReadInputTokens: 999},
+		BySession: []CostSessionStat{
+			{SessionID: "s1", RequestCount: 1, TotalTokens: 100, InputTokens: 10, CacheReadTokens: 60, CacheCreationTokens: 20, CacheInputTokens: 90},
+			{SessionID: "s2", RequestCount: 1, TotalTokens: 50, InputTokens: 5, CacheReadTokens: 30, CacheCreationTokens: 5, CacheInputTokens: 40},
+		},
+	}
+	recomputeCostTotals(cost)
+
+	if cost.Totals.RequestCount != 2 || cost.Totals.CacheReadInputTokens != 90 || cost.Totals.CacheCreationInputTokens != 25 {
+		t.Fatalf("totals=%+v, want 2 requests cache read=90 write=25", cost.Totals)
+	}
+	if got := cost.Totals.CacheReadRatio; got < 69.23 || got > 69.24 {
+		t.Fatalf("cache read ratio=%f, want ~69.23", got)
+	}
+}

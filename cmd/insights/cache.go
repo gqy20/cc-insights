@@ -29,7 +29,8 @@ import (
 // 4.26 zcode 的 cache.write 同样计入。
 // 4.27 统一缓存占比分母（input 是否已含 cached 按 provider 区分），
 // 并为 Claude 补齐 ContextStats / 命中率。
-const CacheVersion = "4.27"
+// 4.28 项目/会话/agent 成本统计补充缓存读写与占比。
+const CacheVersion = "4.28"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

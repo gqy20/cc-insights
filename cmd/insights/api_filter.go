@@ -908,22 +908,31 @@ func recomputeDashboardTotals(data *DashboardData) {
 
 func recomputeCostTotals(cost *CostAnalysisData) {
 	totals := TokenUsageBreakdown{}
+	cacheInputTotal := 0
 	for _, item := range cost.BySession {
 		totals.RequestCount += item.RequestCount
 		totals.InputTokens += item.InputTokens
 		totals.OutputTokens += item.OutputTokens
+		totals.CacheReadInputTokens += item.CacheReadTokens
+		totals.CacheCreationInputTokens += item.CacheCreationTokens
+		cacheInputTotal += item.CacheInputTokens
 		totals.TotalTokens += item.TotalTokens
 	}
 	if totals.TotalTokens == 0 {
+		cacheInputTotal = 0
 		for _, item := range cost.ByModel {
 			totals.RequestCount += item.RequestCount
 			totals.InputTokens += item.InputTokens
 			totals.OutputTokens += item.OutputTokens
 			totals.CacheReadInputTokens += item.CacheReadTokens
 			totals.CacheCreationInputTokens += item.CacheCreationTokens
+			cacheInputTotal += item.CacheInputTokens
 			totals.ServerToolUseRequests += item.ServerToolUseRequests
 			totals.TotalTokens += item.TotalTokens
 		}
+	}
+	if cacheInputTotal > 0 {
+		totals.CacheReadRatio = float64(totals.CacheReadInputTokens) / float64(cacheInputTotal) * 100
 	}
 	if totals.TotalTokens > 0 {
 		cost.Totals = totals

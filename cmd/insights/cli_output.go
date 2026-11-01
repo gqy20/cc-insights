@@ -79,6 +79,20 @@ func writeTable(value any, w io.Writer) error {
 			}
 			fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", name, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
 		}
+		if len(v.ByProject) > 0 {
+			fmt.Fprintln(w, "\nTop 项目:")
+			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", "项目", "Token", "缓存读", "缓存写", "缓存占比")
+			for _, item := range v.ByProject {
+				fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", item.Project, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+			}
+		}
+		if len(v.BySession) > 0 {
+			fmt.Fprintln(w, "\nTop 会话:")
+			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", "会话", "Token", "缓存读", "缓存写", "缓存占比")
+			for _, item := range v.BySession {
+				fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", item.SessionID, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+			}
+		}
 		writeInsights(w, v.Insights)
 	case cliCommandReport:
 		fmt.Fprintf(w, "%s Commands · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
@@ -267,6 +281,20 @@ func writeMarkdown(value any, w io.Writer) error {
 				continue
 			}
 			fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s） · %s (%s requests)\n", label, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
+		}
+		if len(v.ByProject) > 0 {
+			fmt.Fprintln(w, "\n## Top 项目")
+			fmt.Fprintln(w)
+			for _, item := range v.ByProject {
+				fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n", item.Project, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+			}
+		}
+		if len(v.BySession) > 0 {
+			fmt.Fprintln(w, "\n## Top 会话")
+			fmt.Fprintln(w)
+			for _, item := range v.BySession {
+				fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n", item.SessionID, formatCompactInt(item.TotalTokens), formatCompactInt(item.CacheReadTokens), formatCompactInt(item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+			}
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCommandReport:

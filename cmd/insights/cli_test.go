@@ -260,13 +260,27 @@ func TestCostReportOutputIncludesPerModelCache(t *testing.T) {
 			CacheReadRatio:      75,
 			RequestCount:        2,
 		}},
+		ByProject: []CostProjectStat{{
+			Project:             "/tmp/demo",
+			TotalTokens:         2000,
+			CacheReadTokens:     1500,
+			CacheCreationTokens: 300,
+			CacheReadRatio:      75,
+		}},
+		BySession: []CostSessionStat{{
+			SessionID:           "session-1",
+			TotalTokens:         2000,
+			CacheReadTokens:     1500,
+			CacheCreationTokens: 300,
+			CacheReadRatio:      75,
+		}},
 	}
 
 	var table bytes.Buffer
 	if err := writeTable(report, &table); err != nil {
 		t.Fatalf("writeTable: %v", err)
 	}
-	for _, want := range []string{"缓存读", "缓存写", "缓存占比", "缓存读占比: 80.0%", "75.0%", "1.5k", "300"} {
+	for _, want := range []string{"缓存读", "缓存写", "缓存占比", "缓存读占比: 80.0%", "75.0%", "1.5k", "300", "Top 项目", "/tmp/demo", "Top 会话", "session-1"} {
 		if !strings.Contains(table.String(), want) {
 			t.Errorf("table output missing %q:\n%s", want, table.String())
 		}

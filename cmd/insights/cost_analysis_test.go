@@ -81,6 +81,15 @@ func TestParseProjectsConcurrentOnce_CostAnalysis(t *testing.T) {
 	if agg.CostAnalysis.BySession[0].Model != "claude-sonnet-4.5" {
 		t.Fatalf("session-a model=%q, want claude-sonnet-4.5", agg.CostAnalysis.BySession[0].Model)
 	}
+	if got := agg.CostAnalysis.BySession[0]; got.CacheReadTokens != 500 || got.CacheCreationTokens != 30 || got.CacheReadRatio < 73.5 || got.CacheReadRatio > 73.6 {
+		t.Fatalf("session-a cache=%+v, want read=500 write=30 ratio~73.53", got)
+	}
+	if len(agg.CostAnalysis.ByProject) == 0 {
+		t.Fatal("ByProject should not be empty")
+	}
+	if got := agg.CostAnalysis.ByProject[0]; got.CacheReadTokens != 540 || got.CacheCreationTokens != 35 || got.CacheReadRatio < 67.0 || got.CacheReadRatio > 67.1 {
+		t.Fatalf("project cache=%+v, want read=540 write=35 ratio~67.08", got)
+	}
 
 	agents := make(map[string]CostAgentStat)
 	for _, item := range agg.CostAnalysis.ByAgent {
@@ -91,6 +100,12 @@ func TestParseProjectsConcurrentOnce_CostAnalysis(t *testing.T) {
 	}
 	if agents["agent-cost"].TotalTokens != 150 || !agents["agent-cost"].IsSidechain {
 		t.Fatalf("agent-cost=%+v, want sidechain with 150 tokens", agents["agent-cost"])
+	}
+	if got := agents["main"]; got.CacheReadTokens != 500 || got.CacheCreationTokens != 30 || got.CacheReadRatio < 73.5 || got.CacheReadRatio > 73.6 {
+		t.Fatalf("main agent cache=%+v, want read=500 write=30 ratio~73.53", got)
+	}
+	if got := agents["agent-cost"]; got.CacheReadTokens != 40 || got.CacheCreationTokens != 5 || got.CacheReadRatio < 31.9 || got.CacheReadRatio > 32.1 {
+		t.Fatalf("agent-cost cache=%+v, want read=40 write=5 ratio~32", got)
 	}
 
 	if len(agg.CostAnalysis.BudgetTimeline) != 1 {

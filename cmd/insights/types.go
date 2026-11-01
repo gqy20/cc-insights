@@ -620,38 +620,50 @@ type CostModelStat struct {
 
 // CostProjectStat 按项目统计 token
 type CostProjectStat struct {
-	Project          string  `json:"project"`
-	RequestCount     int     `json:"request_count"`
-	TotalTokens      int     `json:"total_tokens"`
-	Credits          float64 `json:"credits,omitempty"`
-	InputTokens      int     `json:"input_tokens"`
-	OutputTokens     int     `json:"output_tokens"`
-	TotalRoundTripMs int64   `json:"total_round_trip_ms,omitempty"`
+	Project             string  `json:"project"`
+	RequestCount        int     `json:"request_count"`
+	TotalTokens         int     `json:"total_tokens"`
+	Credits             float64 `json:"credits,omitempty"`
+	InputTokens         int     `json:"input_tokens"`
+	OutputTokens        int     `json:"output_tokens"`
+	CacheReadTokens     int     `json:"cache_read_input_tokens,omitempty"`
+	CacheCreationTokens int     `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadRatio      float64 `json:"cache_read_ratio,omitempty"`
+	CacheInputTokens    int     `json:"-"`
+	TotalRoundTripMs    int64   `json:"total_round_trip_ms,omitempty"`
 }
 
 // CostSessionStat 按会话统计 token
 type CostSessionStat struct {
-	SessionID        string  `json:"session_id"`
-	Project          string  `json:"project"`
-	Model            string  `json:"model,omitempty"`
-	RequestCount     int     `json:"request_count"`
-	TotalTokens      int     `json:"total_tokens"`
-	Credits          float64 `json:"credits,omitempty"`
-	InputTokens      int     `json:"input_tokens"`
-	OutputTokens     int     `json:"output_tokens"`
-	TotalRoundTripMs int64   `json:"total_round_trip_ms,omitempty"`
+	SessionID           string  `json:"session_id"`
+	Project             string  `json:"project"`
+	Model               string  `json:"model,omitempty"`
+	RequestCount        int     `json:"request_count"`
+	TotalTokens         int     `json:"total_tokens"`
+	Credits             float64 `json:"credits,omitempty"`
+	InputTokens         int     `json:"input_tokens"`
+	OutputTokens        int     `json:"output_tokens"`
+	CacheReadTokens     int     `json:"cache_read_input_tokens,omitempty"`
+	CacheCreationTokens int     `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadRatio      float64 `json:"cache_read_ratio,omitempty"`
+	CacheInputTokens    int     `json:"-"`
+	TotalRoundTripMs    int64   `json:"total_round_trip_ms,omitempty"`
 }
 
 // CostAgentStat 按 agent/subagent 统计 token
 type CostAgentStat struct {
-	AgentID          string  `json:"agent_id"`
-	IsSidechain      bool    `json:"is_sidechain"`
-	RequestCount     int     `json:"request_count"`
-	TotalTokens      int     `json:"total_tokens"`
-	Credits          float64 `json:"credits,omitempty"`
-	InputTokens      int     `json:"input_tokens"`
-	OutputTokens     int     `json:"output_tokens"`
-	TotalRoundTripMs int64   `json:"total_round_trip_ms,omitempty"`
+	AgentID             string  `json:"agent_id"`
+	IsSidechain         bool    `json:"is_sidechain"`
+	RequestCount        int     `json:"request_count"`
+	TotalTokens         int     `json:"total_tokens"`
+	Credits             float64 `json:"credits,omitempty"`
+	InputTokens         int     `json:"input_tokens"`
+	OutputTokens        int     `json:"output_tokens"`
+	CacheReadTokens     int     `json:"cache_read_input_tokens,omitempty"`
+	CacheCreationTokens int     `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadRatio      float64 `json:"cache_read_ratio,omitempty"`
+	CacheInputTokens    int     `json:"-"`
+	TotalRoundTripMs    int64   `json:"total_round_trip_ms,omitempty"`
 }
 
 // CostAnalysisData token/成本分析结果

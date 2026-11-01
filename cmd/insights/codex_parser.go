@@ -627,6 +627,9 @@ func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, m
 	projectStat.RequestCount++
 	projectStat.InputTokens += inputTokens
 	projectStat.OutputTokens += outputTokens
+	projectStat.CacheReadTokens += cacheReadTokens
+	projectStat.CacheCreationTokens += cacheCreationTokens
+	projectStat.CacheInputTokens += cacheInputTokens
 	projectStat.TotalTokens += totalTokens
 
 	if sessionID != "" {
@@ -634,6 +637,9 @@ func recordCodexCostUsageLocked(agg *ProjectAggregate, sessionID, projectName, m
 		sessionStat.RequestCount++
 		sessionStat.InputTokens += inputTokens
 		sessionStat.OutputTokens += outputTokens
+		sessionStat.CacheReadTokens += cacheReadTokens
+		sessionStat.CacheCreationTokens += cacheCreationTokens
+		sessionStat.CacheInputTokens += cacheInputTokens
 		sessionStat.TotalTokens += totalTokens
 		if sessionStat.Model == "" {
 			sessionStat.Model = model

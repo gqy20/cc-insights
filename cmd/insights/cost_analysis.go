@@ -18,14 +18,16 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 		msg.Usage.CacheReadInputTokens +
 		msg.Usage.CacheCreationInputTokens
 
+	// Claude usage 的 input 不含缓存 token，分母要把读/写都补上。
+	cacheInputTokens := msg.Usage.InputTokens + msg.Usage.CacheReadInputTokens + msg.Usage.CacheCreationInputTokens
+
 	modelStat := ensureCostModelStat(agg, msg.Model)
 	modelStat.RequestCount++
 	modelStat.InputTokens += msg.Usage.InputTokens
 	modelStat.OutputTokens += msg.Usage.OutputTokens
 	modelStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
 	modelStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
-	// Claude usage 的 input 不含缓存 token，分母要把读/写都补上。
-	modelStat.CacheInputTokens += msg.Usage.InputTokens + msg.Usage.CacheReadInputTokens + msg.Usage.CacheCreationInputTokens
+	modelStat.CacheInputTokens += cacheInputTokens
 	modelStat.ServerToolUseRequests += serverToolUseRequests
 	modelStat.TotalTokens += totalTokens
 	modelStat.Credits += msg.Usage.Credits
@@ -34,12 +36,15 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 	if roundTripMs > 0 {
 		modelStat.TotalRoundTripMs += roundTripMs
 	}
-	recordContextTokenUsage(agg, msg.Usage.InputTokens+msg.Usage.CacheReadInputTokens+msg.Usage.CacheCreationInputTokens, msg.Usage.CacheReadInputTokens, 0, totalTokens)
+	recordContextTokenUsage(agg, cacheInputTokens, msg.Usage.CacheReadInputTokens, 0, totalTokens)
 
 	projectStat := ensureCostProjectStat(agg, projectName)
 	projectStat.RequestCount++
 	projectStat.InputTokens += msg.Usage.InputTokens
 	projectStat.OutputTokens += msg.Usage.OutputTokens
+	projectStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
+	projectStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
+	projectStat.CacheInputTokens += cacheInputTokens
 	projectStat.TotalTokens += totalTokens
 	projectStat.Credits += msg.Usage.Credits
 	if roundTripMs > 0 {
@@ -51,6 +56,9 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 		sessionStat.RequestCount++
 		sessionStat.InputTokens += msg.Usage.InputTokens
 		sessionStat.OutputTokens += msg.Usage.OutputTokens
+		sessionStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
+		sessionStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
+		sessionStat.CacheInputTokens += cacheInputTokens
 		sessionStat.TotalTokens += totalTokens
 		sessionStat.Credits += msg.Usage.Credits
 		if roundTripMs > 0 {
@@ -68,6 +76,9 @@ func recordCostUsageLocked(agg *ProjectAggregate, msg AssistantMessage, record P
 	agentStat.RequestCount++
 	agentStat.InputTokens += msg.Usage.InputTokens
 	agentStat.OutputTokens += msg.Usage.OutputTokens
+	agentStat.CacheReadTokens += msg.Usage.CacheReadInputTokens
+	agentStat.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
+	agentStat.CacheInputTokens += cacheInputTokens
 	agentStat.TotalTokens += totalTokens
 	agentStat.Credits += msg.Usage.Credits
 	if roundTripMs > 0 {
@@ -169,6 +180,9 @@ func mergeCostProjectStat(dst *CostProjectStat, src *CostProjectStat) {
 	dst.RequestCount += src.RequestCount
 	dst.InputTokens += src.InputTokens
 	dst.OutputTokens += src.OutputTokens
+	dst.CacheReadTokens += src.CacheReadTokens
+	dst.CacheCreationTokens += src.CacheCreationTokens
+	dst.CacheInputTokens += src.CacheInputTokens
 	dst.TotalTokens += src.TotalTokens
 	dst.Credits += src.Credits
 	dst.TotalRoundTripMs += src.TotalRoundTripMs
@@ -178,6 +192,9 @@ func mergeCostSessionStat(dst *CostSessionStat, src *CostSessionStat) {
 	dst.RequestCount += src.RequestCount
 	dst.InputTokens += src.InputTokens
 	dst.OutputTokens += src.OutputTokens
+	dst.CacheReadTokens += src.CacheReadTokens
+	dst.CacheCreationTokens += src.CacheCreationTokens
+	dst.CacheInputTokens += src.CacheInputTokens
 	dst.TotalTokens += src.TotalTokens
 	dst.Credits += src.Credits
 	dst.TotalRoundTripMs += src.TotalRoundTripMs
@@ -187,6 +204,9 @@ func mergeCostAgentStat(dst *CostAgentStat, src *CostAgentStat) {
 	dst.RequestCount += src.RequestCount
 	dst.InputTokens += src.InputTokens
 	dst.OutputTokens += src.OutputTokens
+	dst.CacheReadTokens += src.CacheReadTokens
+	dst.CacheCreationTokens += src.CacheCreationTokens
+	dst.CacheInputTokens += src.CacheInputTokens
 	dst.TotalTokens += src.TotalTokens
 	dst.Credits += src.Credits
 	dst.TotalRoundTripMs += src.TotalRoundTripMs
@@ -318,7 +338,11 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 	})
 
 	for _, stat := range agg.CostProjectStats {
-		analysis.ByProject = append(analysis.ByProject, *stat)
+		statCopy := *stat
+		if statCopy.CacheInputTokens > 0 {
+			statCopy.CacheReadRatio = float64(statCopy.CacheReadTokens) / float64(statCopy.CacheInputTokens) * 100
+		}
+		analysis.ByProject = append(analysis.ByProject, statCopy)
 	}
 	sort.Slice(analysis.ByProject, func(i, j int) bool {
 		if analysis.ByProject[i].TotalTokens == analysis.ByProject[j].TotalTokens {
@@ -328,7 +352,11 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 	})
 
 	for _, stat := range agg.CostSessionStats {
-		analysis.BySession = append(analysis.BySession, *stat)
+		statCopy := *stat
+		if statCopy.CacheInputTokens > 0 {
+			statCopy.CacheReadRatio = float64(statCopy.CacheReadTokens) / float64(statCopy.CacheInputTokens) * 100
+		}
+		analysis.BySession = append(analysis.BySession, statCopy)
 	}
 	sort.Slice(analysis.BySession, func(i, j int) bool {
 		if analysis.BySession[i].TotalTokens == analysis.BySession[j].TotalTokens {
@@ -338,7 +366,11 @@ func (agg *ProjectAggregate) finalizeCostAnalysis() {
 	})
 
 	for _, stat := range agg.CostAgentStats {
-		analysis.ByAgent = append(analysis.ByAgent, *stat)
+		statCopy := *stat
+		if statCopy.CacheInputTokens > 0 {
+			statCopy.CacheReadRatio = float64(statCopy.CacheReadTokens) / float64(statCopy.CacheInputTokens) * 100
+		}
+		analysis.ByAgent = append(analysis.ByAgent, statCopy)
 	}
 	sort.Slice(analysis.ByAgent, func(i, j int) bool {
 		if analysis.ByAgent[i].TotalTokens == analysis.ByAgent[j].TotalTokens {
