@@ -1,0 +1,6 @@
+# pnpm 10 uses onlyBuiltDependencies; pnpm 12 uses allowBuilds.
+# esbuild needs its postinstall script to select the platform-specific binary.
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true
