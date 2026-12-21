@@ -202,6 +202,7 @@ var cmdRec = &Command{
 		fs.BoolVar(&opts.Prompts, "prompts", false, "分析用户输入提示词画像")
 		fs.StringVar(&opts.Project, "project", "", "按项目路径片段过滤（配合 --prompts）")
 		fs.StringVar(&opts.Session, "session", "", "按 session_id 过滤（配合 --prompts）")
+		fs.StringVar(&opts.Export, "export", "", "配合 --prompts：把全部 provider 的人类消息导出为 JSONL（- 输出到 stdout）")
 	},
 	Run: func(opts cliOptions) error {
 		tf, preset, err := timeFilterFromCLIOptions(opts)
@@ -209,6 +210,12 @@ var cmdRec = &Command{
 			return err
 		}
 		startedAt := time.Now()
+		if opts.Prompts && opts.Export != "" {
+			if !opts.TimeRangeExplicit {
+				tf = TimeFilter{} // 导出默认全量：数据集不该被默认 30d 截断
+			}
+			return exportHumanMessages(opts.Config, tf, opts.Export)
+		}
 		prepareStartedAt := time.Now()
 		cache, err := prepareCLIDataForRecommendations()
 		if err != nil {

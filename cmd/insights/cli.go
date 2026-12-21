@@ -29,6 +29,7 @@ type cliOptions struct {
 	ID       string
 	Detail   bool
 	Prompts  bool
+	Export   string // --export：配合 --prompts 导出人类消息 JSONL
 
 	Daily   bool          // sum --daily：每日×渠道消耗 JSONL 导出
 	Device  string        // --device：导出设备名（默认 hostname）
@@ -326,6 +327,16 @@ func normalizeParsedConfig(config *Config, fs *flag.FlagSet) {
 		})
 	}
 	config.DataDirExplicit = dataProvided
+	if fs != nil {
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "provider" {
+				config.ProviderExplicit = true
+			}
+			if f.Name == "p" || f.Name == "preset" || f.Name == "start" || f.Name == "end" {
+				config.TimeRangeExplicit = true
+			}
+		})
+	}
 	// 各 provider 默认数据目录统一由 configForRequestedProvider 派生，
 	// 避免 codex/pi/opencode 只在某一条路径生效。
 	if !dataProvided && config.Provider != ProviderAuto && config.Provider != ProviderAll && config.Provider != "" {
