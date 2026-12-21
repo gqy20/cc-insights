@@ -37,6 +37,7 @@ export function TopFilterBar() {
         <option value="pi">Pi</option>
         <option value="zcode">ZCode</option>
         <option value="qoder">Qoder</option>
+      <option value="dsh">DeepSeek Harness</option>
         <option value="all">全渠道合并</option>
       </select>
 

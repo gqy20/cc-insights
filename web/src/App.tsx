@@ -237,6 +237,7 @@ function providerLabel(provider: string): string {
   if (provider === 'pi') return 'Pi'
   if (provider === 'zcode') return 'ZCode'
   if (provider === 'qoder') return 'Qoder'
+  if (provider === 'dsh') return 'DSH'
   if (provider === 'all') return '全渠道合并'
   return provider
 }

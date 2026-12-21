@@ -19,6 +19,10 @@ type Config struct {
 	// DataDirExplicit 表示用户通过 --data 显式指定了数据目录。
 	// 为真时，Web API 不得在切换 provider 时用该 provider 的默认目录覆盖 DataDir。
 	DataDirExplicit bool
+	// ProviderExplicit 表示用户通过 --provider 显式指定了 provider。
+	ProviderExplicit bool
+	// TimeRangeExplicit 表示用户显式传了 -p/--preset 或 --start/--end。
+	TimeRangeExplicit bool
 }
 
 var cfg Config
@@ -32,6 +36,7 @@ const (
 	ProviderPi       Provider = "pi"
 	ProviderZcode    Provider = "zcode"
 	ProviderQoder    Provider = "qoder"
+	ProviderDsh      Provider = "dsh"
 	ProviderAll      Provider = "all" // 合并所有可用渠道
 	ProviderAuto     Provider = "auto"
 )
@@ -67,7 +72,7 @@ func registerConfigFlags(fs *flag.FlagSet, target *Config) {
 	fs.StringVar(&target.CacheDir, "cache", target.CacheDir, "缓存目录路径 (默认: ~/.cc-insights/cache/)")
 	fs.StringVar(&target.RulesPath, "rules", target.RulesPath, "Bash 命令分类规则 YAML 路径")
 	fs.StringVar(&target.PricingPath, "pricing", target.PricingPath, "模型定价规则 YAML 路径（默认内置 rules/pricing.yml，可用 ~/.cc-insights/pricing.yml 覆盖）")
-	fs.Var(&target.Provider, "provider", "数据源 provider: claude|codex|opencode|pi|zcode|qoder|all|auto（all 为跨渠道合并视图）")
+	fs.Var(&target.Provider, "provider", "数据源 provider: claude|codex|opencode|pi|zcode|qoder|dsh|all|auto（all 为跨渠道合并视图）")
 }
 
 // registerServerFlags 注册仅 web 命令使用的服务 flag（监听地址/反向代理）。
@@ -92,11 +97,11 @@ func (p *Provider) String() string {
 func (p *Provider) Set(value string) error {
 	provider := Provider(value)
 	switch provider {
-	case ProviderClaude, ProviderCodex, ProviderOpenCode, ProviderPi, ProviderZcode, ProviderQoder, ProviderAll, ProviderAuto:
+	case ProviderClaude, ProviderCodex, ProviderOpenCode, ProviderPi, ProviderZcode, ProviderQoder, ProviderDsh, ProviderAll, ProviderAuto:
 		*p = provider
 		return nil
 	default:
-		return fmt.Errorf("未知 provider %q，可选: claude|codex|opencode|pi|zcode|qoder|auto", value)
+		return fmt.Errorf("未知 provider %q，可选: claude|codex|opencode|pi|zcode|qoder|dsh|auto", value)
 	}
 }
 
@@ -115,6 +120,10 @@ func resolveProvider(provider Provider, dataDir string) Provider {
 	if looksLikePiDataDir(dataDir) {
 		return ProviderPi
 	}
+	// dsh 必须先于 codex 判断：两者都有 <dataDir>/sessions/。
+	if looksLikeDSHDataDir(dataDir) {
+		return ProviderDsh
+	}
 	if looksLikeCodexDataDir(dataDir) {
 		return ProviderCodex
 	}
@@ -125,6 +134,15 @@ func resolveProvider(provider Provider, dataDir string) Provider {
 		return ProviderZcode
 	}
 	return ProviderClaude
+}
+
+// looksLikeDSHDataDir 识别 DeepSeek Harness 数据目录（~/.dsh，sessions 下是分帧压缩的会话）。
+func looksLikeDSHDataDir(dataDir string) bool {
+	if dataDir == "" {
+		return false
+	}
+	matches, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "*", dshSessionFile))
+	return err == nil && len(matches) > 0
 }
 
 func looksLikeClaudeDataDir(dataDir string) bool {
@@ -208,6 +226,8 @@ func defaultDataDirForProvider(provider Provider) string {
 		return filepath.Join(homeDir, ".zcode")
 	case ProviderQoder:
 		return filepath.Join(homeDir, ".qoder")
+	case ProviderDsh:
+		return filepath.Join(homeDir, ".dsh")
 	default:
 		return filepath.Join(homeDir, ".claude")
 	}

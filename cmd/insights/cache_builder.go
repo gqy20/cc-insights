@@ -474,6 +474,9 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 	if provider == ProviderZcode {
 		ext = ".sqlite"
 	}
+	if provider == ProviderDsh {
+		ext = dshSessionFile
+	}
 	var files []projectFileInfo
 	err := filepath.WalkDir(rootDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -520,6 +523,8 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 // 元数据树：会话与项目信息经由索引读取，只有 message/、part/ 是解析单元。
 func providerPathRelevant(provider Provider, relPath string) bool {
 	switch provider {
+	case ProviderDsh:
+		return strings.HasSuffix(relPath, dshSessionFile)
 	case ProviderOpenCode:
 		return strings.HasPrefix(relPath, "storage/message/") || strings.HasPrefix(relPath, "storage/part/")
 	default:
@@ -533,6 +538,8 @@ func logRootDir(provider Provider, dataDir string) string {
 		return filepath.Join(dataDir, "sessions")
 	case ProviderPi:
 		return filepath.Join(dataDir, "agent", "sessions")
+	case ProviderDsh:
+		return filepath.Join(dataDir, "sessions")
 	case ProviderOpenCode:
 		return filepath.Join(dataDir, "storage")
 	case ProviderZcode:
@@ -658,6 +665,8 @@ func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fi
 		return parseCodexSessionFileAggregateFull(filePath, tf, fileAggregate)
 	case ProviderPi:
 		return parsePiSessionFileAggregateFull(filePath, tf, fileAggregate)
+	case ProviderDsh:
+		return parseDSHSessionFileAggregate(filePath, tf, fileAggregate)
 	case ProviderZcode:
 		if err := parseZCodeDBAggregate(filePath, tf, fileAggregate); err != nil {
 			Warn("zcode db 解析失败", "path", filePath, "error", err.Error())

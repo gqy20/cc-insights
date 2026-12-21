@@ -895,6 +895,8 @@ func providerTitle(provider string) string {
 		return "ZCode"
 	case ProviderQoder:
 		return "Qoder"
+	case ProviderDsh:
+		return "DeepSeek Harness"
 	case ProviderAll:
 		return "All Agents"
 	default:
