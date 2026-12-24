@@ -62,17 +62,18 @@ type cliSummary struct {
 }
 
 type cliFailureReport struct {
-	Provider       string                  `json:"provider"`
-	TimeRange      TimeRangeInfo           `json:"time_range"`
-	TotalCalls     int                     `json:"total_calls"`
-	TotalFailures  int                     `json:"total_failures"`
-	TotalSuspected int                     `json:"total_suspected"`
-	MissingResults int                     `json:"missing_results"`
-	FailureRate    float64                 `json:"failure_rate"`
-	ByReason       []FailureReasonStat     `json:"by_reason"`
-	ByToolReason   []FailureToolReasonStat `json:"by_tool_reason"`
-	ByModelTool    []ToolModelStatItem     `json:"by_model_tool"`
-	Insights       []string                `json:"insights"`
+	Provider          string                  `json:"provider"`
+	TimeRange         TimeRangeInfo           `json:"time_range"`
+	TotalCalls        int                     `json:"total_calls"`
+	TotalFailures     int                     `json:"total_failures"`
+	TotalSuspected    int                     `json:"total_suspected"`
+	MissingResults    int                     `json:"missing_results"`
+	FailureRate       float64                 `json:"failure_rate"`
+	ByReason          []FailureReasonStat     `json:"by_reason"`
+	SuspectedByReason []FailureReasonStat     `json:"suspected_by_reason,omitempty"`
+	ByToolReason      []FailureToolReasonStat `json:"by_tool_reason"`
+	ByModelTool       []ToolModelStatItem     `json:"by_model_tool"`
+	Insights          []string                `json:"insights"`
 }
 
 type cliCostReport struct {
@@ -517,9 +518,10 @@ func buildSummaryInsights(data *DashboardData, summary cliSummary) []string {
 			insights = append(insights, fmt.Sprintf("最活跃星期是 %s，消息数 %s。", top.WeekdayName, formatInt(top.MessageCount)))
 		}
 	}
-	if data.FailureAnalysis != nil && len(data.FailureAnalysis.ByReason) > 0 {
-		top := data.FailureAnalysis.ByReason[0]
-		insights = append(insights, fmt.Sprintf("失败最多的原因是 %s/%s，共 %s 次。", top.Category, top.Reason, formatInt(top.Count)))
+	if data.FailureAnalysis != nil && data.FailureAnalysis.TotalFailures > 0 {
+		if top, ok := topConfirmedFailureReason(data.FailureAnalysis.ByReason); ok {
+			insights = append(insights, fmt.Sprintf("失败最多的原因是 %s/%s，共 %s 次。", top.Category, top.Reason, formatInt(top.Count)))
+		}
 	}
 	if summary.Tokens > 0 {
 		insights = append(insights, fmt.Sprintf("Token 总量 %s，Top 模型 %s。", formatCompactInt(summary.Tokens), summary.TopModel))
@@ -541,13 +543,22 @@ func buildCLIFailureReport(data *DashboardData, limit int) cliFailureReport {
 	if data.FailureAnalysis != nil {
 		report.TotalFailures = data.FailureAnalysis.TotalFailures
 		report.TotalSuspected = data.FailureAnalysis.TotalSuspected
-		report.ByReason = limitSlice(data.FailureAnalysis.ByReason, limit)
+		confirmed, suspected := splitFailureReasons(data.FailureAnalysis.ByReason)
+		report.ByReason = limitSlice(confirmed, limit)
+		report.SuspectedByReason = limitSlice(suspected, limit)
 		report.ByToolReason = limitSlice(data.FailureAnalysis.ByToolReason, limit)
 	}
 	if report.TotalSuspected > 0 {
-		report.Insights = append(report.Insights, fmt.Sprintf("另有疑似失败 %s 次（仅文本/子串命中，未计入失败率），用 why --reason suspect_error_text 下钻。", formatInt(report.TotalSuspected)))
+		suspectInsight := fmt.Sprintf("另有疑似失败 %s 次（仅文本/子串命中，未计入失败率）", formatInt(report.TotalSuspected))
+		if top, ok := topSuspectedFailureReason(report.SuspectedByReason); ok {
+			suspectInsight += fmt.Sprintf("；Top 疑似原因 %s/%s，共 %s 次，可用 why --reason %s 下钻。",
+				top.Category, top.Reason, formatInt(top.Count), top.Reason)
+		} else {
+			suspectInsight += "。"
+		}
+		report.Insights = append(report.Insights, suspectInsight)
 	}
-	if len(report.ByReason) > 0 {
+	if len(report.ByReason) > 0 && report.TotalFailures > 0 {
 		top := report.ByReason[0]
 		report.Insights = append(report.Insights, fmt.Sprintf("Top 失败原因是 %s/%s，共 %s 次。", top.Category, top.Reason, formatInt(top.Count)))
 	}
@@ -556,6 +567,35 @@ func buildCLIFailureReport(data *DashboardData, limit int) cliFailureReport {
 		report.Insights = append(report.Insights, fmt.Sprintf("Top 模型工具组合是 %s/%s，失败率 %.1f%%。", top.Model, top.Tool, top.FailureRate))
 	}
 	return report
+}
+
+func splitFailureReasons(items []FailureReasonStat) (confirmed, suspected []FailureReasonStat) {
+	for _, item := range items {
+		if isSuspectedFailureReason(item.Reason) {
+			suspected = append(suspected, item)
+		} else {
+			confirmed = append(confirmed, item)
+		}
+	}
+	return confirmed, suspected
+}
+
+func topConfirmedFailureReason(items []FailureReasonStat) (FailureReasonStat, bool) {
+	for _, item := range items {
+		if !isSuspectedFailureReason(item.Reason) {
+			return item, true
+		}
+	}
+	return FailureReasonStat{}, false
+}
+
+func topSuspectedFailureReason(items []FailureReasonStat) (FailureReasonStat, bool) {
+	for _, item := range items {
+		if isSuspectedFailureReason(item.Reason) {
+			return item, true
+		}
+	}
+	return FailureReasonStat{}, false
 }
 
 func buildCLICostReport(data *DashboardData, limit int) cliCostReport {

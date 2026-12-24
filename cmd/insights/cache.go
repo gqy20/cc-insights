@@ -31,7 +31,8 @@ import (
 // 并为 Claude 补齐 ContextStats / 命中率。
 // 4.28 项目/会话/agent 成本统计补充缓存读写与占比。
 // 4.29 Claude cache_creation 5m/1h 分档与差异化计价。
-const CacheVersion = "4.29"
+// 4.30 多 provider 新版格式补全；无 is_error 的工具输出文本命中降级为 suspect_* 疑似失败。
+const CacheVersion = "4.30"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

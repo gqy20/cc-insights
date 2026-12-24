@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -219,5 +220,42 @@ func TestTextOnlyBashFailureIsOnlySuspectedInAnalysis(t *testing.T) {
 	}
 	if stat := agg.ToolStats["Bash"]; stat == nil || stat.FailureCount != 0 || stat.SuccessCount != 1 {
 		t.Fatalf("Bash stat=%+v, want success=1 failure=0", stat)
+	}
+}
+
+func TestFailureReportsSeparateSuspectedFromConfirmed(t *testing.T) {
+	data := &DashboardData{
+		Provider: "claude",
+		FailureAnalysis: &FailureAnalysisData{
+			TotalFailures:  3,
+			TotalSuspected: 10,
+			ByReason: []FailureReasonStat{
+				{Category: "permission", Reason: "suspect_permission_denied", Count: 10},
+				{Category: "rate_limit", Reason: "rate_limit_429", Count: 3},
+			},
+		},
+	}
+
+	summaryInsights := strings.Join(buildSummaryInsights(data, cliSummary{}), "\n")
+	if !strings.Contains(summaryInsights, "失败最多的原因是 rate_limit/rate_limit_429") {
+		t.Fatalf("summary insights=%q, want confirmed failure as top reason", summaryInsights)
+	}
+	if strings.Contains(summaryInsights, "suspect_permission_denied") {
+		t.Fatalf("summary insights=%q, must not report suspected reason as top failure", summaryInsights)
+	}
+
+	report := buildCLIFailureReport(data, 10)
+	if len(report.ByReason) != 1 || report.ByReason[0].Reason != "rate_limit_429" {
+		t.Fatalf("report.ByReason=%+v, want only confirmed reason", report.ByReason)
+	}
+	if len(report.SuspectedByReason) != 1 || report.SuspectedByReason[0].Reason != "suspect_permission_denied" {
+		t.Fatalf("report.SuspectedByReason=%+v, want suspected reason separated", report.SuspectedByReason)
+	}
+	reportInsights := strings.Join(report.Insights, "\n")
+	if !strings.Contains(reportInsights, "Top 失败原因是 rate_limit/rate_limit_429") {
+		t.Fatalf("report insights=%q, want confirmed top failure", reportInsights)
+	}
+	if !strings.Contains(reportInsights, "Top 疑似原因 permission/suspect_permission_denied") {
+		t.Fatalf("report insights=%q, want suspected top reason", reportInsights)
 	}
 }

@@ -34,9 +34,17 @@ func writeTable(value any, w io.Writer) error {
 			fmt.Fprintf(w, "工具调用: %s  失败: %s  Missing: %s  失败率: %.1f%%\n\n",
 				formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
 		}
-		fmt.Fprintln(w, "Top 失败原因:")
-		for _, item := range v.ByReason {
-			fmt.Fprintf(w, "  %-16s %-24s %s\n", item.Category, item.Reason, formatInt(item.Count))
+		if len(v.ByReason) > 0 {
+			fmt.Fprintln(w, "Top 失败原因:")
+			for _, item := range v.ByReason {
+				fmt.Fprintf(w, "  %-16s %-24s %s\n", item.Category, item.Reason, formatInt(item.Count))
+			}
+		}
+		if len(v.SuspectedByReason) > 0 {
+			fmt.Fprintln(w, "Top 疑似原因（未计入失败率）:")
+			for _, item := range v.SuspectedByReason {
+				fmt.Fprintf(w, "  %-16s %-24s %s\n", item.Category, item.Reason, formatInt(item.Count))
+			}
 		}
 		writeInsights(w, v.Insights)
 	case cliCostReport:
@@ -245,10 +253,19 @@ func writeMarkdown(value any, w io.Writer) error {
 	case cliFailureReport:
 		fmt.Fprintf(w, "# %s Failures\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
 		fmt.Fprintf(w, "- 工具调用: %s\n- 失败: %s\n- Missing: %s\n- 失败率: %.1f%%\n\n", formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
-		fmt.Fprintln(w, "## Top 失败原因")
-		fmt.Fprintln(w)
-		for _, item := range v.ByReason {
-			fmt.Fprintf(w, "- `%s/%s`: %s\n", item.Category, item.Reason, formatInt(item.Count))
+		if len(v.ByReason) > 0 {
+			fmt.Fprintln(w, "## Top 失败原因")
+			fmt.Fprintln(w)
+			for _, item := range v.ByReason {
+				fmt.Fprintf(w, "- `%s/%s`: %s\n", item.Category, item.Reason, formatInt(item.Count))
+			}
+		}
+		if len(v.SuspectedByReason) > 0 {
+			fmt.Fprintln(w, "## Top 疑似原因（未计入失败率）")
+			fmt.Fprintln(w)
+			for _, item := range v.SuspectedByReason {
+				fmt.Fprintf(w, "- `%s/%s`: %s\n", item.Category, item.Reason, formatInt(item.Count))
+			}
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCostReport:
