@@ -63,6 +63,7 @@ func runWebServer() error {
 	mux.HandleFunc("/api/detail/tokens", handleDetailTokensAPI)
 	mux.HandleFunc("/api/detail/sessions", handleDetailSessionsAPI)
 	mux.HandleFunc("/api/detail/tools", handleDetailToolsAPI)
+	mux.HandleFunc("/api/command-compare", handleCommandCompareAPI)
 	mux.HandleFunc("/api/timeline", handleTimelineAPI)
 	mux.HandleFunc("/api/reload", reloadHandler)
 	mux.HandleFunc("/api/version", versionHandler)

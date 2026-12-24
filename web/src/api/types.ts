@@ -426,6 +426,37 @@ export interface TimelineData {
 }
 
 // 前端 filter（驱动所有 Query，见 hooks/useFilters.ts）
+// /api/command-compare —— 跨渠道命令失败率分层
+export interface CommandCompareFilter {
+  project?: string
+  model?: string
+  family?: string
+}
+export interface CommandCompareStratum {
+  provider: string
+  project: string
+  model: string
+  family: string
+  call_count: number
+  success_count: number
+  failure_count: number
+  missing_result_count: number
+  failure_rate: number
+  failure_rate_ci_low: number
+  failure_rate_ci_high: number
+  low_sample?: boolean
+}
+export interface CommandCompareReport {
+  time_range: TimeRange
+  providers: string[]
+  skipped_providers?: string[]
+  filter: CommandCompareFilter
+  min_sample_calls: number
+  total_strata: number
+  strata: CommandCompareStratum[]
+  insights: string[]
+}
+
 export interface Filters {
   preset: string
   provider?: 'claude' | 'codex' | 'opencode' | 'pi' | 'zcode' | 'qoder' | 'dsh' | 'all'

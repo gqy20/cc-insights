@@ -157,14 +157,31 @@ var cmdTok = &Command{
 }
 
 var cmdCmd = &Command{
-	Name:     "cmd",
-	Short:    "Bash 命令族与高风险命令",
-	Long:     "按命令族（family）和具体命令统计调用，识别高风险命令；支持多段 &&/; 链式命令的独立统计与逐段风险检测。",
-	Examples: []string{"cc-insights cmd -p 30d -j"},
-	Flags:    registerCommonAnalysisFlags,
-	Run: fastRun(func(data *DashboardData, opts cliOptions) error {
-		return outputCLI(buildCLICommandReport(data, opts.Limit), opts.Format, os.Stdout)
-	}),
+	Name:  "cmd",
+	Short: "Bash 命令族与高风险命令",
+	Long:  "按命令族（family）和具体命令统计调用，识别高风险命令；支持多段 &&/; 链式命令的独立统计与逐段风险检测。--compare 时跨渠道按 项目 × 模型 × 命令族 分层对比确认失败率（保留 provider 身份，项目路径与模型名归一）。",
+	Examples: []string{
+		"cc-insights cmd -p 30d -j",
+		"cc-insights cmd -p 30d --compare --project cc-insights --model claude-sonnet-4-5 -j",
+	},
+	Flags: func(fs *flag.FlagSet, opts *cliOptions) {
+		registerCommonAnalysisFlags(fs, opts)
+		fs.BoolVar(&opts.Compare, "compare", false, "跨渠道分层对比命令失败率（provider × 项目 × 模型 × 命令族）")
+		fs.StringVar(&opts.Project, "project", "", "按项目路径片段过滤（配合 --compare）")
+		fs.StringVar(&opts.Model, "model", "", "按模型名片段过滤（配合 --compare）")
+		fs.StringVar(&opts.Family, "family", "", "按命令族过滤（配合 --compare）")
+	},
+	Run: func(opts cliOptions) error {
+		if opts.Compare {
+			return runCommandCompare(opts)
+		}
+		if opts.Project != "" || opts.Model != "" || opts.Family != "" {
+			return fmt.Errorf("--project/--model/--family 需要配合 --compare 使用")
+		}
+		return fastRun(func(data *DashboardData, opts cliOptions) error {
+			return outputCLI(buildCLICommandReport(data, opts.Limit), opts.Format, os.Stdout)
+		})(opts)
+	},
 }
 
 var cmdSes = &Command{

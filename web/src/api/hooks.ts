@@ -10,6 +10,7 @@ import type {
   Filters,
   InteractiveResponse,
   ApiResponse,
+  CommandCompareReport,
 } from './types'
 
 const BASE = '/api'
@@ -32,8 +33,9 @@ async function getJSON<T>(url: string): Promise<T> {
 }
 
 // /api/overview —— KPI 概览（trend 用于 sparkline）
-export function useOverview(filters: Filters) {
+export function useOverview(filters: Filters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['overview', filters],
     queryFn: async (): Promise<OverviewData> => {
       const r = await getJSON<InteractiveResponse<OverviewData>>(
@@ -46,8 +48,9 @@ export function useOverview(filters: Filters) {
 }
 
 // /api/data —— 主数据（Phase 1 仅消费 daily_trend）
-export function useDashboardData(filters: Filters) {
+export function useDashboardData(filters: Filters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['data', filters],
     queryFn: async (): Promise<DashboardData> => {
       const r = await getJSON<ApiResponse<DashboardData>>(`${BASE}/data?${toQuery(filters)}`)
@@ -96,6 +99,27 @@ export function useDetail(kind: DetailKind | null, filters: Filters) {
       return r.data
     },
     enabled: !!kind,
+  })
+}
+
+// /api/command-compare —— 跨渠道命令失败率分层（固定比较全部渠道，不使用顶部 provider 选择）
+export function useCommandCompare(filters: Filters) {
+  const p = new URLSearchParams()
+  p.set('preset', filters.preset)
+  for (const key of ['start', 'end', 'project', 'model'] as const) {
+    const v = filters[key]
+    if (v) p.set(key, v)
+  }
+  const query = p.toString()
+  return useQuery({
+    queryKey: ['command-compare', query],
+    queryFn: async (): Promise<CommandCompareReport> => {
+      const r = await getJSON<InteractiveResponse<CommandCompareReport>>(
+        `${BASE}/command-compare?${query}`,
+      )
+      if (!r.success || !r.data) throw new Error(r.error || 'command-compare failed')
+      return r.data
+    },
   })
 }
 

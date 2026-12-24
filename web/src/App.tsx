@@ -1,4 +1,5 @@
 import { useFilters } from '@/hooks/useFilters'
+import { useView } from '@/hooks/useView'
 import { useOverview, useDashboardData, useVersion } from '@/api/hooks'
 import { PRESETS } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
@@ -29,33 +30,38 @@ import { SkillAnalysisChart } from '@/components/charts/SkillAnalysisChart'
 import { RuntimeToolsChart } from '@/components/charts/RuntimeToolsChart'
 import { TopFilterBar } from '@/components/dashboard/TopFilterBar'
 import { DiagnosticList } from '@/components/dashboard/DiagnosticList'
+import { CommandComparePanel } from '@/components/dashboard/CommandComparePanel'
+import { CompareFilterBar } from '@/components/dashboard/CompareFilterBar'
 import { DrilldownPanel } from '@/components/dashboard/DrilldownPanel'
 import { ThemeToggle } from '@/components/dashboard/ThemeToggle'
 
 function App() {
   const [filters, setFilters] = useFilters()
-  const overview = useOverview(filters)
-  const dashboard = useDashboardData(filters)
+  const [view, setView] = useView()
+  const isOverview = view === 'overview'
+  const overview = useOverview(filters, isOverview)
+  const dashboard = useDashboardData(filters, isOverview)
   const version = useVersion().data?.version
 
   const s = overview.data?.summary
   const trend = overview.data?.trend
   const provider = dashboard.data?.provider
   const selectedProvider = provider ?? filters.provider ?? 'claude'
-  const isInitialLoading = (overview.isLoading && !overview.data) || (dashboard.isLoading && !dashboard.data)
+  const isInitialLoading =
+    isOverview && ((overview.isLoading && !overview.data) || (dashboard.isLoading && !dashboard.data))
   const skillInvocations = dashboard.data?.skill_analysis?.total_invocations ?? 0
   const showSkillAnalysis = dashboard.isLoading || selectedProvider !== 'codex' || skillInvocations > 0
   const showAgentAnalysis = dashboard.isLoading || selectedProvider !== 'codex' || hasNonMainAgentData(dashboard.data?.agent_analysis)
 
   return (
-    <div className="min-h-screen bg-background" data-provider={selectedProvider}>
+    <div className="min-h-screen bg-background" data-provider={isOverview ? selectedProvider : 'all'}>
       <div className="w-full px-6 py-6 lg:px-10">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold font-serif tracking-tight">cc-insights</h1>
               <Badge variant={selectedProvider === 'codex' ? 'default' : 'secondary'} className="font-mono">
-                {providerLabel(selectedProvider)}
+                {isOverview ? providerLabel(selectedProvider) : '跨渠道对比'}
               </Badge>
               {version && (
                 <span className="font-mono text-xs font-normal text-muted-foreground">
@@ -63,6 +69,24 @@ function App() {
                 </span>
               )}
             </div>
+            <nav aria-label="页面导航" className="flex gap-1 rounded-lg bg-secondary p-1">
+              <Button
+                size="sm"
+                variant={isOverview ? 'default' : 'ghost'}
+                onClick={() => setView('overview')}
+                className="px-3"
+              >
+                总览
+              </Button>
+              <Button
+                size="sm"
+                variant={!isOverview ? 'default' : 'ghost'}
+                onClick={() => setView('compare')}
+                className="px-3"
+              >
+                跨渠道对比
+              </Button>
+            </nav>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex gap-1 rounded-lg bg-secondary p-1">
@@ -82,6 +106,8 @@ function App() {
           </div>
         </header>
 
+        {isOverview ? (
+          <>
         {(isInitialLoading || overview.isError || dashboard.isError) && (
           <div className="mt-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
             {isInitialLoading ? (
@@ -224,6 +250,17 @@ function App() {
           <p className="mt-4 text-sm text-destructive">
             概览加载失败，请确认后端 /api 可达。
           </p>
+        )}
+          </>
+        ) : (
+          <>
+            <div className="mt-4">
+              <CompareFilterBar />
+            </div>
+            <section className="mt-4">
+              <CommandComparePanel />
+            </section>
+          </>
         )}
       </div>
     </div>

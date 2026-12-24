@@ -119,6 +119,39 @@ func writeTable(value any, w io.Writer) error {
 			}
 		}
 		writeInsights(w, v.Insights)
+	case cliCommandCompareReport:
+		fmt.Fprintf(w, "%s Commands (compare) · %s\n\n", commandCompareTitle(v.Providers), formatRange(v.TimeRange))
+		fmt.Fprintf(w, "渠道: %s  分层: %s  最小样本: %s\n", strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
+		if len(v.SkippedProviders) > 0 {
+			fmt.Fprintf(w, "跳过渠道: %s\n", strings.Join(v.SkippedProviders, ", "))
+		}
+		writeCommandCompareFilterLine(w, v.Filter)
+		fmt.Fprintln(w)
+		fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %8s  %s\n",
+			"provider", "project", "model", "family", "calls", "fails", "missing", "rate", "95%CI")
+		for _, item := range v.Strata {
+			marker := ""
+			if item.LowSample {
+				marker = " *"
+			}
+			fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %7s%%  %.1f–%.1f%%%s\n",
+				providerTitle(item.Provider),
+				clipDisplay(item.Project, 32),
+				clipDisplay(item.Model, 22),
+				clipDisplay(item.Family, 12),
+				formatInt(item.CallCount),
+				formatInt(item.FailureCount),
+				formatInt(item.MissingResultCount),
+				formatFailureRate(item.FailureRate),
+				item.ConfidenceLow,
+				item.ConfidenceHigh,
+				marker,
+			)
+		}
+		if hasLowSampleStratum(v.Strata) {
+			fmt.Fprintln(w, "\n* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。")
+		}
+		writeInsights(w, v.Insights)
 	case cliRecommendationReport:
 		fmt.Fprintf(w, "%s Diagnostics · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
 		fmt.Fprintf(w, "诊断项: %s\n\n", formatInt(v.TotalFindings))
@@ -331,6 +364,40 @@ func writeMarkdown(value any, w io.Writer) error {
 			for _, item := range v.RiskyCommands {
 				fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, %s\n", item.CommandName, item.RiskLevel, formatFailureRate(item.FailureRate), item.RiskReason)
 			}
+		}
+		writeMarkdownInsights(w, v.Insights)
+	case cliCommandCompareReport:
+		fmt.Fprintf(w, "# %s Commands (compare)\n\n范围: %s\n\n", commandCompareTitle(v.Providers), formatRange(v.TimeRange))
+		fmt.Fprintf(w, "- 渠道: %s\n- 分层: %s\n- 最小样本: %s\n", strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
+		if len(v.SkippedProviders) > 0 {
+			fmt.Fprintf(w, "- 跳过渠道: %s\n", strings.Join(v.SkippedProviders, ", "))
+		}
+		if line := commandCompareFilterText(v.Filter); line != "" {
+			fmt.Fprintf(w, "- 筛选: %s\n", line)
+		}
+		fmt.Fprintln(w, "\n| 渠道 | 项目 | 模型 | 命令族 | 调用 | 失败 | Missing | 失败率 | 95% CI |")
+		fmt.Fprintln(w, "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
+		for _, item := range v.Strata {
+			low := ""
+			if item.LowSample {
+				low = " *"
+			}
+			fmt.Fprintf(w, "| %s | `%s` | `%s` | `%s` | %s | %s | %s | %s%%%s | %.1f–%.1f%% |\n",
+				providerTitle(item.Provider),
+				markdownCell(item.Project),
+				markdownCell(item.Model),
+				markdownCell(item.Family),
+				formatInt(item.CallCount),
+				formatInt(item.FailureCount),
+				formatInt(item.MissingResultCount),
+				formatFailureRate(item.FailureRate),
+				low,
+				item.ConfidenceLow,
+				item.ConfidenceHigh,
+			)
+		}
+		if hasLowSampleStratum(v.Strata) {
+			fmt.Fprintln(w, "\n\\* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。")
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliRecommendationReport:
@@ -893,6 +960,46 @@ func writeInsights(w io.Writer, insights []string) {
 	for _, insight := range insights {
 		fmt.Fprintf(w, "- %s\n", insight)
 	}
+}
+
+func commandCompareTitle(providers []string) string {
+	if len(providers) == 1 {
+		return providerTitle(providers[0])
+	}
+	return providerTitle(string(ProviderAll))
+}
+
+func commandCompareFilterText(f cliCommandCompareFilter) string {
+	parts := make([]string, 0, 3)
+	if f.Project != "" {
+		parts = append(parts, "project="+f.Project)
+	}
+	if f.Model != "" {
+		parts = append(parts, "model="+f.Model)
+	}
+	if f.Family != "" {
+		parts = append(parts, "family="+f.Family)
+	}
+	return strings.Join(parts, " ")
+}
+
+func writeCommandCompareFilterLine(w io.Writer, f cliCommandCompareFilter) {
+	if line := commandCompareFilterText(f); line != "" {
+		fmt.Fprintf(w, "筛选: %s\n", line)
+	}
+}
+
+func hasLowSampleStratum(rows []cliCommandStratum) bool {
+	for _, row := range rows {
+		if row.LowSample {
+			return true
+		}
+	}
+	return false
+}
+
+func markdownCell(value string) string {
+	return strings.ReplaceAll(value, "|", "\\|")
 }
 
 // cliProviderLabel 取当前 CLI 运行配置的 provider 名（已按数据目录归一化）。

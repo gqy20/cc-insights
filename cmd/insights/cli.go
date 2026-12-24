@@ -26,6 +26,8 @@ type cliOptions struct {
 	Model    string
 	Project  string
 	Session  string
+	Family   string
+	Compare  bool
 	ID       string
 	Detail   bool
 	Prompts  bool
