@@ -145,3 +145,79 @@ func TestFinalizeFailureAnalysisSeparatesSuspected(t *testing.T) {
 		t.Fatalf("TotalSuspected=%d, want 1", agg.FailureAnalysis.TotalSuspected)
 	}
 }
+
+// 非 is_error 的 Bash 输出命中 429/权限/timeout 等关键词时，只能算疑似，
+// 不能进入确认失败与失败率。
+func TestTextOnlyBashKeywordsAreSuspected(t *testing.T) {
+	cases := []struct {
+		name         string
+		content      string
+		wantCategory string
+		wantReason   string
+	}{
+		{
+			name:         "429 in output",
+			content:      "Received: route log line contains port 429 in the header",
+			wantCategory: "rate_limit",
+			wantReason:   "suspect_rate_limit_429",
+		},
+		{
+			name:         "permission word in commit log",
+			content:      "f843dec chore(tauri): 同步生成权限清单",
+			wantCategory: "permission",
+			wantReason:   "suspect_permission_denied",
+		},
+		{
+			name:         "timeout in source code",
+			content:      "const timeout = 30000 // request timeout",
+			wantCategory: "timeout",
+			wantReason:   "suspect_timeout",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			classification := classifyToolResult("Bash", AssistantContent{
+				Type:    "tool_result",
+				Content: json.RawMessage(strconv.Quote(tt.content)),
+			})
+			if !classification.Failed || !classification.Suspected {
+				t.Fatalf("classification=%+v, want suspected failure", classification)
+			}
+			if classification.Category != tt.wantCategory || classification.Reason != tt.wantReason {
+				t.Fatalf("classification=%+v, want %s/%s", classification, tt.wantCategory, tt.wantReason)
+			}
+			if classification.Basis != "regex_text" {
+				t.Fatalf("basis=%q, want regex_text", classification.Basis)
+			}
+		})
+	}
+}
+
+// 文本疑似失败在聚合层不计入 TotalFailures，只计入 TotalSuspected。
+func TestTextOnlyBashFailureIsOnlySuspectedInAnalysis(t *testing.T) {
+	tmpDir := t.TempDir()
+	dataDir := filepath.Join(tmpDir, "data")
+	projectDir := filepath.Join(dataDir, "projects", "text-suspect-project")
+	if err := os.MkdirAll(projectDir, 0755); err != nil {
+		t.Fatalf("mkdir failed: %v", err)
+	}
+	base := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
+	content := toolUseRecordWithInput("/tmp/text-suspect-project", "session-text", base, "bash-429", "Bash", "claude-sonnet-4.5", false, "", `{"command":"cat report.txt"}`) + "\n" +
+		toolResultRecord("/tmp/text-suspect-project", "session-text", base.Add(time.Second), "bash-429", "email header Received: ... 429 ...") + "\n"
+	if err := os.WriteFile(filepath.Join(projectDir, "session.jsonl"), []byte(content), 0644); err != nil {
+		t.Fatalf("write failed: %v", err)
+	}
+	agg, err := ParseProjectsConcurrentOnceFromDir(TimeFilter{}, dataDir)
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if agg.FailureAnalysis.TotalFailures != 0 {
+		t.Fatalf("TotalFailures=%d, want 0", agg.FailureAnalysis.TotalFailures)
+	}
+	if agg.FailureAnalysis.TotalSuspected != 1 {
+		t.Fatalf("TotalSuspected=%d, want 1; byReason=%+v", agg.FailureAnalysis.TotalSuspected, agg.FailureAnalysis.ByReason)
+	}
+	if stat := agg.ToolStats["Bash"]; stat == nil || stat.FailureCount != 0 || stat.SuccessCount != 1 {
+		t.Fatalf("Bash stat=%+v, want success=1 failure=0", stat)
+	}
+}

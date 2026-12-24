@@ -23,7 +23,7 @@ func TestParseProjectsConcurrentOnce_SkillAnalysis(t *testing.T) {
 		toolUseRecordWithInput("/tmp/skill-project", "session-skill", base.Add(2*time.Second), "skill-ok", "Skill", "claude-sonnet-4.5", false, "", `{"skill":"playwright-cli:","args":"open page and screenshot"}`) + "\n" +
 		toolResultRecord("/tmp/skill-project", "session-skill", base.Add(3*time.Second), "skill-ok", "skill completed") + "\n" +
 		toolUseRecordWithInput("/tmp/skill-project", "session-skill", base.Add(4*time.Second), "bash-fail", "Bash", "claude-sonnet-4.5", false, "", `{"command":"exit 1"}`) + "\n" +
-		toolResultRecord("/tmp/skill-project", "session-skill", base.Add(5*time.Second), "bash-fail", "Error: exit code 1") + "\n" +
+		toolErrorResultRecord("/tmp/skill-project", "session-skill", base.Add(5*time.Second), "bash-fail", "Error: exit code 1") + "\n" +
 		toolUseRecordWithInput("/tmp/skill-project", "session-skill", base.Add(6*time.Second), "skill-missing", "Skill", "claude-sonnet-4.5", false, "", `{"skill":"tdd"}`) + "\n"
 
 	if err := os.WriteFile(filepath.Join(projectDir, "session.jsonl"), []byte(content), 0644); err != nil {

@@ -887,23 +887,24 @@ func classifyToolResult(tool string, content AssistantContent) toolFailureClassi
 	if toolResultTextIsEvidenceOnly(tool) {
 		return toolFailureClassification{}
 	}
-	if category, reason, ok := classifyDetailedFailure(tool, lower); ok {
-		return newFailureClassification("", category, reason)
-	}
 	if toolResultLooksSuccessful(tool, lower) {
 		return toolFailureClassification{}
 	}
+	// 无 is_error 时文本命中只能作为低置信度疑似信号，不计入确认失败。
+	if category, reason, ok := classifyDetailedFailure(tool, lower); ok {
+		return newSuspectedFailureClassification(kindFromCategoryReason(category, reason), category, reason, "regex_text")
+	}
 	switch {
 	case strings.Contains(lower, `"success":false`) || strings.Contains(lower, `"success": false`):
-		return newFailureClassification("api_failure", "api", "success_false")
+		return newSuspectedFailureClassification("api_failure", "api", "success_false", "regex_text")
 	case strings.Contains(lower, "timed out") || strings.Contains(lower, "timeout") || strings.Contains(lower, "超时"):
-		return newFailureClassification("timeout", "timeout", "timeout")
+		return newSuspectedFailureClassification("timeout", "timeout", "timeout", "regex_text")
 	case strings.Contains(lower, "permission denied") || strings.Contains(lower, "权限"):
-		return newFailureClassification("permission", "permission", "permission_denied")
+		return newSuspectedFailureClassification("permission", "permission", "permission_denied", "regex_text")
 	case strings.Contains(lower, "no such file") || strings.Contains(lower, "不存在"):
-		return newFailureClassification("not_found", "file", "not_found")
+		return newSuspectedFailureClassification("not_found", "file", "not_found", "regex_text")
 	case strings.Contains(lower, "exit code") || strings.Contains(lower, "command failed"):
-		return newFailureClassification("command_failed", "bash", "command_failed")
+		return newSuspectedFailureClassification("command_failed", "bash", "command_failed", "regex_text")
 	case toolFailureExpr.MatchString(text) && allowGenericFailureText(tool):
 		// 输出文本命中失败关键词：未确认的失败信号，降级为疑似，避免
 		// 读日志/grep error 之类的正常调用虚高失败率。

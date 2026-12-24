@@ -20,11 +20,11 @@ func TestParseProjectsConcurrentOnce_FailureAnalysis(t *testing.T) {
 
 	base := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
 	content := toolUseRecordWithInput("/tmp/failure-project", "session-failures", base, "bash-exit", "Bash", "claude-sonnet-4.5", false, "", `{"command":"npm test"}`) + "\n" +
-		toolResultRecord("/tmp/failure-project", "session-failures", base.Add(time.Second), "bash-exit", "Command failed with exit code 127: npm test") + "\n" +
+		toolErrorResultRecord("/tmp/failure-project", "session-failures", base.Add(time.Second), "bash-exit", "Command failed with exit code 127: npm test") + "\n" +
 		toolUseRecordWithInput("/tmp/failure-project", "session-failures", base.Add(2*time.Second), "edit-mismatch", "Edit", "claude-sonnet-4.5", false, "", `{"file_path":"/tmp/failure-project/main.go","old_string":"missing","new_string":"fixed"}`) + "\n" +
-		toolResultRecord("/tmp/failure-project", "session-failures", base.Add(3*time.Second), "edit-mismatch", "Error: old_string not found in file") + "\n" +
+		toolErrorResultRecord("/tmp/failure-project", "session-failures", base.Add(3*time.Second), "edit-mismatch", "Error: old_string not found in file") + "\n" +
 		toolUseRecordWithInput("/tmp/failure-project", "session-failures", base.Add(4*time.Second), "mcp-rate", "mcp__server__search", "glm-5v-turbo", false, "", `{}`) + "\n" +
-		toolResultRecord("/tmp/failure-project", "session-failures", base.Add(5*time.Second), "mcp-rate", "Error: HTTP 429 too many requests rate limit") + "\n"
+		toolErrorResultRecord("/tmp/failure-project", "session-failures", base.Add(5*time.Second), "mcp-rate", "Error: HTTP 429 too many requests rate limit") + "\n"
 
 	if err := os.WriteFile(filepath.Join(projectDir, "session.jsonl"), []byte(content), 0644); err != nil {
 		t.Fatalf("写入测试 jsonl 失败: %v", err)
@@ -147,7 +147,7 @@ func TestBashStrongErrorTextStillCreatesFailure(t *testing.T) {
 
 	base := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
 	content := toolUseRecordWithInput("/tmp/bash-error-project", "session-error", base, "bash-error", "Bash", "claude-sonnet-4.5", false, "", `{"command":"node broken.js"}`) + "\n" +
-		toolResultRecord("/tmp/bash-error-project", "session-error", base.Add(time.Second), "bash-error", "SyntaxError: Unexpected token ';'") + "\n"
+		toolErrorResultRecord("/tmp/bash-error-project", "session-error", base.Add(time.Second), "bash-error", "SyntaxError: Unexpected token ';'") + "\n"
 
 	if err := os.WriteFile(filepath.Join(projectDir, "session.jsonl"), []byte(content), 0644); err != nil {
 		t.Fatalf("写入测试 jsonl 失败: %v", err)
@@ -250,10 +250,11 @@ func TestBashStrongErrorTextGetsSpecificReasons(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			classification := classifyToolResult("Bash", AssistantContent{
 				Type:    "tool_result",
+				IsError: true,
 				Content: json.RawMessage(strconv.Quote(tt.content)),
 			})
-			if !classification.Failed {
-				t.Fatalf("classification failed=false, want true")
+			if !classification.Failed || classification.Suspected {
+				t.Fatalf("classification=%+v, want confirmed failure", classification)
 			}
 			if classification.Category != tt.wantCategory || classification.Reason != tt.wantReason {
 				t.Fatalf("classification=%+v, want %s/%s", classification, tt.wantCategory, tt.wantReason)
@@ -415,10 +416,11 @@ func TestNonBashToolsGetSpecificFailureReasons(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			classification := classifyToolResult(tt.tool, AssistantContent{
 				Type:    "tool_result",
+				IsError: true,
 				Content: json.RawMessage(strconv.Quote(tt.content)),
 			})
-			if !classification.Failed {
-				t.Fatalf("classification failed=false, want true")
+			if !classification.Failed || classification.Suspected {
+				t.Fatalf("classification=%+v, want confirmed failure", classification)
 			}
 			if classification.Category != tt.wantCategory || classification.Reason != tt.wantReason {
 				t.Fatalf("classification=%+v, want %s/%s", classification, tt.wantCategory, tt.wantReason)
@@ -441,7 +443,7 @@ func TestFailureSamplesKeepBeyondFirstThirty(t *testing.T) {
 		callID := "bash-fail-" + formatInt(i)
 		lines = append(lines,
 			toolUseRecordWithInput("/tmp/many-failures", "session-many", base.Add(time.Duration(i*2)*time.Second), callID, "Bash", "claude-sonnet-4.5", false, "", `{"command":"npm test"}`),
-			toolResultRecord("/tmp/many-failures", "session-many", base.Add(time.Duration(i*2+1)*time.Second), callID, "Command failed with exit code 1: npm test"),
+			toolErrorResultRecord("/tmp/many-failures", "session-many", base.Add(time.Duration(i*2+1)*time.Second), callID, "Command failed with exit code 1: npm test"),
 		)
 	}
 

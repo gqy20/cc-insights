@@ -383,7 +383,7 @@ func TestIntegration_ChainCommandEndToEnd(t *testing.T) {
 			toolResultRecord(projectDir, "session-chain", base.Add(time.Second), "bash-ok", "tests passed") + "\n" +
 			toolUseRecordWithInput(projectDir, "session-chain", base.Add(2*time.Second), "bash-fail", "Bash", "claude-sonnet-4.5", false, "",
 				`{"command": "echo '---' && ls -la && grep pattern file"}`) + "\n" +
-			toolResultRecord(projectDir, "session-chain", base.Add(3*time.Second), "bash-fail", "Error: exit code 1") + "\n" +
+			toolErrorResultRecord(projectDir, "session-chain", base.Add(3*time.Second), "bash-fail", "Error: exit code 1") + "\n" +
 			toolUseRecordWithInput(projectDir, "session-chain", base.Add(4*time.Second), "bash-risk", "Bash", "claude-sonnet-4.5", false, "",
 				`{"command": "cd /safe && rm -rf /danger"}`) + "\n" // 无 tool_result → 触发 missing 检测
 

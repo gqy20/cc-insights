@@ -43,7 +43,7 @@ func TestParseProjectsConcurrentOnce_SessionAnalysis(t *testing.T) {
 		titleRecord("ai-title", "session-life", "Investigate failing tests") + "\n" +
 		attachmentRecord("/tmp/session-project", "session-life", base.Add(3*time.Second), `{"type":"plan_mode"}`) + "\n" +
 		toolUseRecordWithUsage("/tmp/session-project", "session-life", base.Add(4*time.Second), "call-fail", "Bash", "claude-sonnet-4.5", `{"command":"go test ./..."}`, 10, 4) + "\n" +
-		toolResultRecord("/tmp/session-project", "session-life", base.Add(5*time.Second), "call-fail", "Command failed with exit code 1") + "\n" +
+		toolErrorResultRecord("/tmp/session-project", "session-life", base.Add(5*time.Second), "call-fail", "Command failed with exit code 1") + "\n" +
 		lastPromptRecord("/tmp/session-project", "session-life", base.Add(6*time.Second), "请运行测试并修复失败") + "\n" +
 		systemTurnDurationRecord("/tmp/session-project", "session-life", base.Add(7*time.Second), 7000, 5) + "\n" +
 		systemStopHookRecord("/tmp/session-project", "session-life", base.Add(8*time.Second), 1, 1, true, "hook error") + "\n"

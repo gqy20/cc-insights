@@ -1530,7 +1530,7 @@ func buildCommandClassificationDiagnostics(data *DashboardData) []diagnosticFind
 		if family.TopCommand == "" || family.CallCount < 20 {
 			continue
 		}
-		if commandLooksLikeFamily(family.Family, family.TopCommand) {
+		if commandLooksLikeFamily(family.Family, family.TopCommand, family.SampleCommand) {
 			continue
 		}
 		findings = append(findings, diagnosticFinding{
@@ -1559,23 +1559,40 @@ func buildCommandClassificationDiagnostics(data *DashboardData) []diagnosticFind
 	return findings
 }
 
-func commandLooksLikeFamily(family, command string) bool {
+func commandLooksLikeFamily(family, command, sample string) bool {
 	command = strings.ToLower(strings.TrimSpace(command))
+	sample = strings.ToLower(strings.TrimSpace(sample))
 	switch family {
 	case "cleanup":
 		return command == "rm" || command == "rmdir" || command == "trash"
 	case "test":
-		return command == "go" || command == "npm" || command == "pnpm" || command == "bun" || command == "yarn" ||
+		if command == "go" || command == "npm" || command == "pnpm" || command == "bun" || command == "yarn" ||
 			command == "npx" || command == "pytest" || command == "vitest" || command == "jest" || command == "cargo" ||
-			command == "playwright" || command == "playwright-cli" || strings.Contains(command, "test")
+			command == "playwright" || command == "playwright-cli" || strings.Contains(command, "test") {
+			return true
+		}
+		// contains 规则（如 uv run pytest、python -m pytest）命中的包装命令不算分类异常。
+		return containsAny(sample, "go test", "npm test", "pnpm test", "bun test", "pytest", "vitest", "jest", "cargo test", "playwright")
 	case "build":
-		return command == "go" || command == "npm" || command == "pnpm" || command == "bun" || command == "yarn" ||
-			command == "make" || command == "cargo" || strings.Contains(command, "build")
+		if command == "go" || command == "npm" || command == "pnpm" || command == "bun" || command == "yarn" ||
+			command == "make" || command == "cargo" || strings.Contains(command, "build") {
+			return true
+		}
+		return containsAny(sample, "go build", "cargo build", "npm run build", "pnpm build")
 	case "dependency":
-		return command == "npm" || command == "pnpm" || command == "yarn" || command == "bun" || command == "uv" ||
-			command == "pip" || command == "pipx" || command == "poetry" || command == "go" || command == "cargo"
+		if command == "npm" || command == "pnpm" || command == "yarn" || command == "bun" || command == "uv" ||
+			command == "uvx" || command == "pip" || command == "pipx" || command == "poetry" || command == "conda" ||
+			command == "go" || command == "cargo" {
+			return true
+		}
+		return containsAny(sample, "npm install", "pnpm install", "yarn install", "bun install", "uv sync", "uv pip",
+			"pip install", "poetry install", "go mod", "install", "sync")
 	case "network":
-		return command == "curl" || command == "wget" || command == "playwright-cli"
+		if command == "curl" || command == "wget" || command == "playwright-cli" {
+			return true
+		}
+		// 自带爬虫/脚本凭 URL 参数落入 network 族（如 crawl https://...）不算分类异常。
+		return strings.Contains(sample, "http://") || strings.Contains(sample, "https://")
 	default:
 		return true
 	}

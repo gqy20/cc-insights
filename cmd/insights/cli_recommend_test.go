@@ -247,3 +247,23 @@ func TestBuildContextDiagnosticsLowCacheRatio(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandClassificationDiagnosticsSkipsWrapperAndURLCases(t *testing.T) {
+	data := &DashboardData{
+		CommandAnalysis: &CommandAnalysisData{
+			BashFamilies: []BashCommandFamilyStat{
+				{Family: "test", TopCommand: "uv", CallCount: 133, SampleCommand: "uv run pytest -q | tail -5"},
+				{Family: "network", TopCommand: "crawl", CallCount: 30, SampleCommand: "crawl https://example.com/docs"},
+				{Family: "dependency", TopCommand: "python", CallCount: 25, SampleCommand: "python -m pip install -r requirements.txt"},
+				{Family: "cleanup", TopCommand: "docker", CallCount: 25, SampleCommand: "docker system prune"},
+			},
+		},
+	}
+	findings := buildCommandClassificationDiagnostics(data)
+	if len(findings) != 1 {
+		t.Fatalf("findings=%+v, want only cleanup anomaly", findings)
+	}
+	if findings[0].ID != "command.classification.suspicious.cleanup" {
+		t.Fatalf("finding ID=%q, want cleanup", findings[0].ID)
+	}
+}
