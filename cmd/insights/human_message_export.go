@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -166,10 +167,27 @@ func redactHumanText(text, home string) (string, []string) {
 }
 
 func redactHome(text, home string) string {
-	if home != "" {
-		text = strings.ReplaceAll(text, home, "~")
+	if home == "" {
+		return text
 	}
-	return text
+	if runtime.GOOS != "windows" {
+		return strings.ReplaceAll(text, home, "~")
+	}
+	// Windows 路径大小写不敏感且正反斜杠混用（markdown 链接常见 C:/Users/...），
+	// 按路径段构造不区分大小写、分隔符任意的正则整段替换。
+	parts := strings.FieldsFunc(home, func(r rune) bool { return r == '\\' || r == '/' })
+	if len(parts) == 0 {
+		return strings.ReplaceAll(text, home, "~")
+	}
+	quoted := make([]string, len(parts))
+	for i, part := range parts {
+		quoted[i] = regexp.QuoteMeta(part)
+	}
+	re, err := regexp.Compile("(?i)" + strings.Join(quoted, "[/\\\\]+"))
+	if err != nil {
+		return strings.ReplaceAll(text, home, "~")
+	}
+	return re.ReplaceAllString(text, "~")
 }
 
 func tailRunes(text string, limit int) string {
@@ -628,6 +646,26 @@ func buildHumanDailyTable(msgs []humanMessage) []humanDailyRow {
 	return rows
 }
 
+// displayWidth 按终端常用口径估算显示宽度（CJK 记 2，其余记 1）。
+func displayWidth(s string) int {
+	w := 0
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) || (r >= 0x3000 && r <= 0x303F) || (r >= 0xFF00 && r <= 0xFF60) {
+			w += 2
+		} else {
+			w++
+		}
+	}
+	return w
+}
+
+func padDisplay(s string, width int) string {
+	if d := displayWidth(s); d < width {
+		return s + strings.Repeat(" ", width-d)
+	}
+	return s
+}
+
 // printHumanDailyTable 输出 天×渠道 矩阵（列按总量排序）。
 func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 	if len(rows) == 0 {
@@ -662,7 +700,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		dates = append(dates, d)
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
-	header := "日期        " + fmt.Sprintf("%12s 合计", "渠道→")
+	header := padDisplay("日期", 11) + padDisplay("渠道→ 合计", 18)
 	for _, p := range names {
 		header += fmt.Sprintf("%12s", p)
 	}
@@ -679,7 +717,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		}
 		fmt.Fprintln(w, line)
 	}
-	foot := "合计        " + fmt.Sprintf("%17d", total)
+	foot := padDisplay("合计", 11) + fmt.Sprintf("%17d", total)
 	for _, p := range names {
 		foot += fmt.Sprintf("%12d", providers[p])
 	}

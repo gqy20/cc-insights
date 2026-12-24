@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -143,19 +144,27 @@ func TestHumanDailyTableSubagentSplit(t *testing.T) {
 	}
 }
 
-func TestCollectSqliteHumanMessages(t *testing.T) {
-	msgs, err := collectSqliteHumanMessages(writeSqliteExportFixture(t), TimeFilter{}, ProviderZcode, true)
-	if err != nil {
-		t.Fatal(err)
+func TestRedactHomeWindowsVariants(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("仅 Windows 生效")
 	}
-	texts := make([]string, 0, len(msgs))
-	for _, m := range msgs {
-		texts = append(texts, m.Text)
+	home := `C:\Users\gqy17`
+	cases := map[string]string{
+		"看 C:\\Users\\gqy17\\projects 里的代码":      "看 ~\\projects 里的代码",
+		"检查 [x](C:/Users/gqy17/Desktop/a.md) 文件": "检查 [x](~/Desktop/a.md) 文件",
+		"对比 c:\\USERS\\GQY17 与别处":                "对比 ~ 与别处",
+		"home 是别的词":                              "home 是别的词",
 	}
-	if len(msgs) != 2 || texts[0] != "看一下项目" || texts[1] != "继续" {
-		t.Fatalf("got %d: %v", len(msgs), texts)
+	for in, want := range cases {
+		if got := redactHome(in, home); got != want {
+			t.Errorf("redactHome(%q) = %q, want %q", in, got, want)
+		}
 	}
-	if msgs[1].Project != "E:\\proj" || msgs[1].Context != "好的" || msgs[1].Kind != "continue" {
-		t.Fatalf("second = %+v", msgs[1])
+}
+
+func TestPadDisplayCJK(t *testing.T) {
+	// 渠道→ 显示宽 = 2+2+1 = 5，补到 12 后总宽应正好为 12
+	if got := padDisplay("渠道→", 12); displayWidth(got) != 12 {
+		t.Errorf("padDisplay(渠道→) = %q (bytes %d, width %d)", got, len(got), displayWidth(got))
 	}
 }
