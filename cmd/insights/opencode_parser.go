@@ -60,6 +60,9 @@ func parseOpenCodeDBAggregate(dbPath string, tf TimeFilter, agg *ProjectAggregat
 	if err := recordOpenCodeDBParts(db, idx, tf, agg); err != nil {
 		return err
 	}
+	if err := recordOpenCodeDBMessageTokens(db, idx, tf, agg); err != nil {
+		return err
+	}
 	if err := recordAgentTodos(db, sessions, tf, agg); err != nil {
 		return err
 	}
@@ -125,21 +128,26 @@ func buildOpenCodeDBIndex(db *sql.DB, sessions map[string]*zcodeSessionInfo, tf 
 			return nil, err
 		}
 		var m struct {
-			Role  string `json:"role"`
-			Agent string `json:"agent"`
-			Model struct {
+			Role       string `json:"role"`
+			Agent      string `json:"agent"`
+			ProviderID string `json:"providerID"`
+			ModelID    string `json:"modelID"`
+			Model      struct {
 				ProviderID string `json:"providerID"`
 				ModelID    string `json:"modelID"`
 			} `json:"model"`
+			Error *openCodeMessageError `json:"error"`
 		}
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &m); err != nil {
 				continue
 			}
 		}
-		model := m.Model.ModelID
-		if m.Model.ProviderID != "" {
-			model = m.Model.ProviderID + "/" + m.Model.ModelID
+		modelID := firstNonEmpty(m.ModelID, m.Model.ModelID)
+		providerID := firstNonEmpty(m.ProviderID, m.Model.ProviderID)
+		model := modelID
+		if providerID != "" && modelID != "" {
+			model = providerID + "/" + modelID
 		}
 		if model != "" {
 			sessionModels[sessionID] = model
@@ -162,10 +170,48 @@ func buildOpenCodeDBIndex(db *sql.DB, sessions map[string]*zcodeSessionInfo, tf 
 		if m.Role == "assistant" {
 			recordAssistantMessage(agg, idx.projectFor(rootID), rootID, model, ts)
 			recordPiModelUsage(agg, model, ts, nil)
+			recordOpenCodeMessageError(agg, m.Error, ts)
 		}
 	}
 	return idx, rows.Err()
 }
+
+// recordOpenCodeDBMessageTokens 兜底没有 step-finish part 的 assistant 消息：
+// 新版 message.data.tokens 自带用量（常见于中止/错误消息）。
+func recordOpenCodeDBMessageTokens(db *sql.DB, idx *openCodeIndex, tf TimeFilter, agg *ProjectAggregate) error {
+	rows, err := db.Query(`select m.id, coalesce(m.time_created, 0), m.data from message m
+where json_extract(m.data, '$.role') = 'assistant'
+  and json_extract(m.data, '$.tokens') is not null
+  and not exists (
+    select 1 from part p
+    where p.message_id = m.id and json_extract(p.data, '$.type') = 'step-finish'
+  )`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var createdMs int64
+		var raw []byte
+		if err := rows.Scan(&id, &createdMs, &raw); err != nil {
+			return err
+		}
+		if !tf.Contains(msToTime(createdMs)) {
+			continue
+		}
+		var m struct {
+			Tokens openCodeTokenUsage `json:"tokens"`
+		}
+		if json.Unmarshal(raw, &m) != nil {
+			continue
+		}
+		recordOpenCodeStepUsage(agg, idx, &openCodePartUsage{MessageID: id, Tokens: m.Tokens})
+	}
+	return rows.Err()
+}
+
+// recordOpenCodeMessageError 解析 message.data.error（aborted / APIError 等）。
 
 // recordOpenCodeDBSessionLifecycle session 时间戳与标题计入主会话统计。
 func recordOpenCodeDBSessionLifecycle(agg *ProjectAggregate, sessions map[string]*zcodeSessionInfo, times map[string][2]int64) {
@@ -249,6 +295,24 @@ type openCodeMessageInfo struct {
 	CreatedMs int64
 }
 
+type openCodeMessageError struct {
+	Name string `json:"name"`
+	Data struct {
+		Message string `json:"message"`
+	} `json:"data"`
+}
+
+func recordOpenCodeMessageError(agg *ProjectAggregate, e *openCodeMessageError, ts time.Time) {
+	if e == nil {
+		return
+	}
+	event := "opencode:message_error:" + firstNonEmpty(e.Name, "unknown")
+	agg.EventTypes[event]++
+	if !ts.IsZero() {
+		ensureDailyRuntimeAggregate(agg, ts.Format("2006-01-02")).EventTypes[event]++
+	}
+}
+
 type openCodeIndex struct {
 	sessions map[string]openCodeSessionInfo
 	messages map[string]openCodeMessageInfo
@@ -289,6 +353,7 @@ func buildOpenCodeIndexInto(dataDir string, agg *ProjectAggregate) *openCodeInde
 	// 按时间序把 session 内最近一次 model 传播给后续 assistant 消息。
 	type rawMessage struct {
 		id, sessionID, role, agent, model string
+		error                             *openCodeMessageError
 		createdMs                         int64
 	}
 	var rawMessages []rawMessage
@@ -297,26 +362,31 @@ func buildOpenCodeIndexInto(dataDir string, agg *ProjectAggregate) *openCodeInde
 			return nil
 		}
 		var m struct {
-			ID        string `json:"id"`
-			SessionID string `json:"sessionID"`
-			Role      string `json:"role"`
-			Agent     string `json:"agent"`
-			Model     struct {
+			ID         string `json:"id"`
+			SessionID  string `json:"sessionID"`
+			Role       string `json:"role"`
+			Agent      string `json:"agent"`
+			ProviderID string `json:"providerID"`
+			ModelID    string `json:"modelID"`
+			Model      struct {
 				ProviderID string `json:"providerID"`
 				ModelID    string `json:"modelID"`
 			} `json:"model"`
-			Time struct {
+			Error *openCodeMessageError `json:"error"`
+			Time  struct {
 				Created int64 `json:"created"`
 			} `json:"time"`
 		}
 		if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &m) != nil || m.ID == "" {
 			return nil
 		}
-		model := m.Model.ModelID
-		if m.Model.ProviderID != "" {
-			model = m.Model.ProviderID + "/" + m.Model.ModelID
+		modelID := firstNonEmpty(m.ModelID, m.Model.ModelID)
+		providerID := firstNonEmpty(m.ProviderID, m.Model.ProviderID)
+		model := modelID
+		if providerID != "" && modelID != "" {
+			model = providerID + "/" + modelID
 		}
-		rawMessages = append(rawMessages, rawMessage{id: m.ID, sessionID: m.SessionID, role: m.Role, agent: m.Agent, model: model, createdMs: m.Time.Created})
+		rawMessages = append(rawMessages, rawMessage{id: m.ID, sessionID: m.SessionID, role: m.Role, agent: m.Agent, model: model, error: m.Error, createdMs: m.Time.Created})
 		return nil
 	})
 	sort.Slice(rawMessages, func(i, j int) bool {
@@ -345,6 +415,7 @@ func buildOpenCodeIndexInto(dataDir string, agg *ProjectAggregate) *openCodeInde
 			ts := msToTime(m.createdMs)
 			recordAssistantMessage(agg, idx.projectFor(m.sessionID), m.sessionID, model, ts)
 			recordPiModelUsage(agg, model, ts, nil)
+			recordOpenCodeMessageError(agg, m.error, ts)
 		}
 	}
 
@@ -384,15 +455,17 @@ type openCodePartUsage struct {
 			End   int64 `json:"end"`
 		} `json:"time"`
 	} `json:"state"`
-	Tokens struct {
-		Input     int `json:"input"`
-		Output    int `json:"output"`
-		Reasoning int `json:"reasoning"`
-		Cache     struct {
-			Read  int `json:"read"`
-			Write int `json:"write"`
-		} `json:"cache"`
-	} `json:"tokens"`
+	Tokens openCodeTokenUsage `json:"tokens"`
+}
+
+type openCodeTokenUsage struct {
+	Input     int `json:"input"`
+	Output    int `json:"output"`
+	Reasoning int `json:"reasoning"`
+	Cache     struct {
+		Read  int `json:"read"`
+		Write int `json:"write"`
+	} `json:"cache"`
 }
 
 // parseOpenCodePartFile 解析单个 part/<msgID>/<part>.json 文件（增量缓存单元）。

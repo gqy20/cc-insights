@@ -139,6 +139,7 @@ func scanPiRecords(f *os.File, state *piState, tf TimeFilter, agg *ProjectAggreg
 			recordPiMessage(agg, state, &record, timestamp)
 		case "compaction":
 			recordCodexEventType(agg, "compaction")
+			recordCodexContextCompacted(state, timestamp, agg)
 		}
 	}
 	return scanner.Consumed(), scanner.Err()
@@ -265,13 +266,15 @@ func recordPiToolCall(agg *ProjectAggregate, state *piState, content *piContent,
 		input = []byte("{}")
 	}
 	call := pendingToolCall{
-		ID:        callID,
-		Tool:      agentToolName(tool),
-		Model:     codexModel(state),
-		Project:   codexProject(state),
-		SessionID: codexSessionID(state),
-		Timestamp: timestamp,
-		Input:     input,
+		ID:          callID,
+		Tool:        agentToolName(tool),
+		Model:       codexModel(state),
+		Project:     codexProject(state),
+		SessionID:   codexSessionID(state),
+		AgentID:     state.AgentID,
+		IsSidechain: state.IsSidechain,
+		Timestamp:   timestamp,
+		Input:       input,
 	}
 	pending := &codexPendingTool{pendingToolCall: call}
 	state.PendingTools[callID] = pending

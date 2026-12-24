@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -453,6 +454,14 @@ func recordRuntimeEventLocked(agg *ProjectAggregate, record ProjectRecord, times
 	if eventType == "" {
 		eventType = "unknown"
 	}
+	if record.IsApiErrorMessage || (record.Type == "system" && record.Subtype == "api_error") {
+		eventType = "api_error:" + apiErrorEventReason(record)
+	}
+	if strings.HasPrefix(eventType, "api_error:") {
+		if len(agg.EventSamples) < 40 {
+			addEventSampleLocked(agg, eventType, projectName, record.SessionID, timestamp, string(record.Error))
+		}
+	}
 
 	if eventType == "attachment" {
 		var attachment struct {
@@ -549,22 +558,10 @@ func recordRuntimeEventLocked(agg *ProjectAggregate, record ProjectRecord, times
 			mode = "unknown"
 		}
 		agg.PermissionModes[mode]++
-	case "agent-name":
-		name := record.Name
-		if name == "" {
-			name = rawStringField(record.Content, "name")
-		}
-		if name == "" {
-			name = rawStringField(record.Message, "name")
-		}
-		if name != "" {
-			agent := ensureAgentStat(agg, record.AgentID, record.IsSidechain)
-			agent.AgentName = name
-		}
 	}
 
 	agent := ensureAgentStat(agg, record.AgentID, record.IsSidechain)
-	if record.Type == "assistant" || record.Type == "user" {
+	if (record.Type == "assistant" && !record.IsApiErrorMessage) || record.Type == "user" {
 		agent.MessageCount++
 	}
 	if record.SessionID != "" {
@@ -577,6 +574,52 @@ func recordRuntimeEventLocked(agg *ProjectAggregate, record ProjectRecord, times
 			agent.SessionCount++
 		}
 	}
+}
+
+// apiErrorEventReason 提取 API 级失败原因：assistant 错误记录用 error 字符串，
+// system/api_error 用 error 对象里的 status/message（429 归为 rate_limit）。
+func apiErrorEventReason(record ProjectRecord) string {
+	if len(record.Error) > 0 {
+		var text string
+		if json.Unmarshal(record.Error, &text) == nil {
+			if v := strings.ToLower(strings.TrimSpace(text)); v != "" {
+				return v
+			}
+		}
+		var detail struct {
+			Status  int    `json:"status"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(record.Error, &detail) == nil {
+			if detail.Status == 429 {
+				return "rate_limit"
+			}
+			if detail.Status >= 400 {
+				return fmt.Sprintf("http_%d", detail.Status)
+			}
+			lower := strings.ToLower(detail.Message)
+			switch {
+			case strings.Contains(lower, "connection error") || strings.Contains(lower, "network"):
+				return "network_error"
+			case strings.Contains(lower, "timeout") || strings.Contains(lower, "timed out"):
+				return "timeout"
+			case strings.Contains(lower, "rate limit") || strings.Contains(lower, "429"):
+				return "rate_limit"
+			case strings.Contains(lower, "unauthorized") || strings.Contains(lower, "forbidden") || strings.Contains(lower, "auth"):
+				return "auth_failed"
+			}
+		}
+	}
+	if record.ApiErrorStatus == 429 {
+		return "rate_limit"
+	}
+	if record.ApiErrorType != "" {
+		return record.ApiErrorType
+	}
+	if record.ApiErrorStatus >= 400 {
+		return fmt.Sprintf("http_%d", record.ApiErrorStatus)
+	}
+	return "unknown"
 }
 
 func recordHookEventLocked(agg *ProjectAggregate, attachmentType, hookName, hookEvent, command, stderr string, durationMs int, sessionID string) {

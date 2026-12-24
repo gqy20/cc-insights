@@ -445,8 +445,10 @@ coalesce(error_type, '') from model_usage`)
 		}
 		rootID := resolveZCodeRootSession(sessions, sessionID)
 		project := zcodeProjectFor(sessions, sessionID, "")
-		if status == "error" {
+		if status == "error" || (status == "completed" && errorType != "") {
 			// 模型侧失败（server_error/timeout/rate_limited/context_exceeded 等）：事件信号供下钻。
+			// 新版库把重试过的失败尝试也记成 completed + error_type，同样按失败尝试记账，
+			// 不参与请求耗时统计。
 			event := "zcode:model_error:" + firstNonEmpty(errorType, "unknown")
 			dateKey := ts.Format("2006-01-02")
 			agg.EventTypes[event]++

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -32,6 +33,8 @@ type dshSessionHead struct {
 	CreatedAt       int64  `json:"createdAt"`
 	DelegationDepth int    `json:"delegationDepth"`
 	IsSeeded        bool   `json:"isSeeded"`
+	ParentSession   string `json:"parentSession"`
+	Origin          string `json:"origin"`
 }
 
 type dshContent struct {
@@ -55,9 +58,10 @@ type dshAssistantMessage struct {
 		} `json:"source"`
 	} `json:"message"`
 	Usage struct {
-		InputTokens  int `json:"inputTokens"`
-		OutputTokens int `json:"outputTokens"`
-		TotalTokens  int `json:"totalTokens"`
+		InputTokens     int `json:"inputTokens"`
+		OutputTokens    int `json:"outputTokens"`
+		TotalTokens     int `json:"totalTokens"`
+		CacheReadTokens int `json:"cacheReadTokens"`
 	} `json:"usage"`
 }
 
@@ -125,6 +129,14 @@ func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAgg
 			if state.StartedAt.IsZero() && head.CreatedAt > 0 {
 				state.StartedAt = time.UnixMilli(head.CreatedAt).UTC()
 			}
+			// 子智能体会话带 parentSession：消息归并到父会话，工具调用记 sidechain。
+			if head.Type == "session/subagent" || head.Origin == "subagent" || head.DelegationDepth > 0 || head.IsSeeded {
+				state.IsSidechain = true
+				state.AgentID = firstNonEmpty(head.Origin, "subagent")
+				if head.ParentSession != "" {
+					state.SessionID = head.ParentSession
+				}
+			}
 			recordCodexSessionSeen(agg, state, timestamp)
 		}
 		if hasTimestamp && !tf.Contains(timestamp) {
@@ -148,6 +160,12 @@ func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAgg
 			recordCodexEventType(agg, "compaction")
 		case "compaction/end":
 			recordCodexContextCompacted(state, timestamp, agg)
+		case "session/title":
+			recordDSHSessionTitle(agg, state, record.Data, timestamp)
+		case "turn/end":
+			recordDSHTurnEnd(agg, state, record.Data, timestamp)
+		case "assistant/attempt":
+			recordDSHAssistantAttempt(agg, state, record.Data, timestamp)
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -187,6 +205,7 @@ func recordDSHAssistantMessage(agg *ProjectAggregate, state *dshState, raw json.
 		Usage: &piUsage{
 			Input:       msg.Usage.InputTokens,
 			Output:      msg.Usage.OutputTokens,
+			CacheRead:   msg.Usage.CacheReadTokens,
 			TotalTokens: msg.Usage.TotalTokens,
 		},
 	}, timestamp)
@@ -223,4 +242,86 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, raw json.RawMes
 		Content:    content,
 	}
 	recordPiToolResult(agg, state, msg, timestamp)
+}
+
+func recordDSHSessionTitle(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {
+	var data struct {
+		Title  string `json:"title"`
+		Source struct {
+			Kind string `json:"kind"`
+		} `json:"source"`
+	}
+	if json.Unmarshal(raw, &data) != nil || data.Title == "" {
+		return
+	}
+	stat := ensureSessionStat(agg, codexSessionID(state), codexProject(state))
+	if stat == nil {
+		return
+	}
+	recordSessionTimestamp(stat, timestamp)
+	source := "ai-title"
+	if data.Source.Kind == "user" {
+		source = "custom-title"
+	}
+	recordSessionTitle(stat, source, data.Title)
+}
+
+func recordDSHTurnEnd(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {
+	var data struct {
+		Reason struct {
+			Kind    string `json:"kind"`
+			Failure struct {
+				Code string `json:"code"`
+			} `json:"failure"`
+		} `json:"reason"`
+	}
+	if json.Unmarshal(raw, &data) != nil {
+		return
+	}
+	stat := ensureSessionStat(agg, codexSessionID(state), codexProject(state))
+	if stat == nil {
+		return
+	}
+	recordSessionTimestamp(stat, timestamp)
+	if data.Reason.Kind != "" {
+		stat.Outcome = normalizeSessionOutcome(data.Reason.Kind)
+		if stat.Outcome != "completed" {
+			stat.StopReason = previewString(firstNonEmpty(data.Reason.Failure.Code, data.Reason.Kind), 120)
+		}
+	}
+}
+
+// recordDSHAssistantAttempt 记录模型尝试的失败（错误码如 RATE_LIMIT / SERVER / TRANSPORT）。
+func recordDSHAssistantAttempt(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {
+	var data struct {
+		Stream []struct {
+			Chunk struct {
+				Type   string `json:"type"`
+				Reason struct {
+					Kind    string `json:"kind"`
+					Failure struct {
+						Code string `json:"code"`
+					} `json:"failure"`
+				} `json:"reason"`
+			} `json:"chunk"`
+		} `json:"stream"`
+	}
+	if json.Unmarshal(raw, &data) != nil {
+		return
+	}
+	for _, item := range data.Stream {
+		if item.Chunk.Type != "finish" {
+			continue
+		}
+		code := strings.ToLower(strings.TrimSpace(item.Chunk.Reason.Failure.Code))
+		if item.Chunk.Reason.Kind != "error" && code == "" {
+			continue
+		}
+		reason := firstNonEmpty(code, "unknown")
+		event := "dsh:model_error:" + reason
+		agg.EventTypes[event]++
+		if !timestamp.IsZero() {
+			ensureDailyRuntimeAggregate(agg, timestamp.Format("2006-01-02")).EventTypes[event]++
+		}
+	}
 }

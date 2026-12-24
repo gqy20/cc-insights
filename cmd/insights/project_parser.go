@@ -96,8 +96,8 @@ func parseProjectFileAggregate(filePath string, tf TimeFilter, agg *ProjectAggre
 	parseProjectFileAggregateWithAgentName(filePath, tf, agg, "")
 }
 
-// parseProjectFileAggregateWithAgentName 额外接受一个子代理可读名字：Qoder 不为子代理
-// 写 Claude 那种 agent-name 记录，名字只能由调用方从 subagents/*.meta.json 取。
+// parseProjectFileAggregateWithAgentName 额外接受一个子代理可读名字：
+// Claude/Qoder 子代理 transcript 本身不带类型名，名字由调用方从 subagents/*.meta.json 取。
 func parseProjectFileAggregateWithAgentName(filePath string, tf TimeFilter, agg *ProjectAggregate, agentName string) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -175,6 +175,12 @@ func parseProjectFileAggregateWithAgentName(filePath string, tf TimeFilter, agg 
 					sessionActiveSkills[record.SessionID] = appendUniqueStrings(sessionActiveSkills[record.SessionID], activeNames...)
 				}
 			}
+		}
+
+		// assistant 的 isApiErrorMessage 是 model=<synthetic> 的错误占位回复，
+		// 已在上方记为 api_error:* 事件，不参与普通 assistant 消息与用量统计。
+		if record.IsApiErrorMessage {
+			continue
 		}
 
 		// system/compact_boundary：Claude 与 Qoder 都会写，compactMetadata 带压缩前后

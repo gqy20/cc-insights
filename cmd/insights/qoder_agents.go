@@ -7,21 +7,22 @@ import (
 	"strings"
 )
 
-// Qoder 的子代理 transcript 是与父会话分开的独立文件：
+// Claude 与 Qoder 的子代理 transcript 都是与父会话分开的独立文件：
 //
 //	projects/<slug>/<parentSessionID>/subagents/agent-<agentID>.jsonl
 //	projects/<slug>/<parentSessionID>/subagents/agent-<agentID>.meta.json
 //
 // 记录自带 agentId（ProjectRecord.AgentID 的 tag 就是 camelCase，归因不需要补）与父
 // sessionId，所以 agent 桶和会话归属都是对的。缺的是**可读名字**：AgentID 是
-// `aExplore-30c9817e20fe643f` 这种每次调用一个的哈希，诊断时想知道的是
-// "Explore 子代理跑了多少次、失败率多少"。Claude 靠 `agent-name` 记录填 AgentName，
-// Qoder 不写这种记录，同级 meta.json 的 agentType 是唯一来源。
+// `aExplore-30c9817e20fe643f` / `a198373efffd09e7c` 这种每次调用一个的哈希，
+// 诊断时想知道的是 "Explore 子代理跑了多少次、失败率多少"。新版 Claude 的
+// agent-name 记录是会话显示名而不是子代理类型，所以两者都从同级 meta.json 的
+// agentType 取名字；Qoder 的 ID 还带有类型前缀，meta 缺失时可回退文件名推导。
 // 模型也不缺：子代理记录自带的 message.model 就是 task json 里的 resolvedModel。
 const qoderSubagentsDir = "subagents"
 
-// parseQoderSessionFile 是 qoder provider 的解析入口：transcript 是 Claude 兼容
-// schema，唯一需要额外处理的是把子代理的可读名字补上。
+// parseQoderSessionFile 是 Claude/Qoder provider 的解析入口：transcript 是 Claude
+// 兼容 schema，唯一需要额外处理的是把子代理的可读名字补上。
 func parseQoderSessionFile(filePath string, tf TimeFilter, agg *ProjectAggregate) {
 	name := qoderSubagentName(filePath)
 	if name == "" {
@@ -70,6 +71,9 @@ func qoderAgentTypeFromID(agentID string) string {
 	trimmed := strings.TrimSpace(agentID)
 	if idx := strings.LastIndex(trimmed, "-"); idx > 0 {
 		trimmed = trimmed[:idx]
+	} else {
+		// Claude 的 agentId 是纯哈希（无类型前缀），不能从文件名猜类型。
+		return ""
 	}
 	return strings.TrimPrefix(trimmed, "a")
 }

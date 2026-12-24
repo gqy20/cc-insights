@@ -478,16 +478,26 @@ func TestListLogFileInfosCodexSessions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "history.jsonl"), []byte("{}\n"), 0644); err != nil {
 		t.Fatalf("Write history file failed: %v", err)
 	}
+	archivedPath := filepath.Join(dataDir, "archived_sessions", "rollout-archived.jsonl.zst")
+	if err := os.MkdirAll(filepath.Dir(archivedPath), 0755); err != nil {
+		t.Fatalf("Create archived_sessions dir failed: %v", err)
+	}
+	if err := os.WriteFile(archivedPath, []byte("{}\n"), 0644); err != nil {
+		t.Fatalf("Write archived session file failed: %v", err)
+	}
 
 	files, err := listLogFileInfos(ProviderCodex, dataDir)
 	if err != nil {
 		t.Fatalf("listLogFileInfos returned error: %v", err)
 	}
-	if len(files) != 1 {
-		t.Fatalf("len(files) = %d, want 1: %+v", len(files), files)
+	if len(files) != 2 {
+		t.Fatalf("len(files) = %d, want 2 (sessions + archived_sessions): %+v", len(files), files)
 	}
-	if files[0].RelPath != "sessions/2026/07/03/rollout-test.jsonl" {
-		t.Fatalf("RelPath = %q", files[0].RelPath)
+	if files[0].RelPath != "archived_sessions/rollout-archived.jsonl.zst" {
+		t.Fatalf("files[0].RelPath = %q", files[0].RelPath)
+	}
+	if files[1].RelPath != "sessions/2026/07/03/rollout-test.jsonl" {
+		t.Fatalf("files[1].RelPath = %q", files[1].RelPath)
 	}
 }
 
@@ -582,14 +592,25 @@ func TestCacheBuilderGetLastDataModifiedCodex(t *testing.T) {
 	if err := os.Chtimes(sessionPath, expected, expected); err != nil {
 		t.Fatalf("Set file time failed: %v", err)
 	}
+	archivedPath := filepath.Join(dataDir, "archived_sessions", "rollout-archived.jsonl.zst")
+	if err := os.MkdirAll(filepath.Dir(archivedPath), 0755); err != nil {
+		t.Fatalf("Create archived_sessions dir failed: %v", err)
+	}
+	if err := os.WriteFile(archivedPath, []byte("{}\n"), 0644); err != nil {
+		t.Fatalf("Write archived session file failed: %v", err)
+	}
+	archivedMod := time.Now().Add(-10 * time.Minute).Truncate(time.Second)
+	if err := os.Chtimes(archivedPath, archivedMod, archivedMod); err != nil {
+		t.Fatalf("Set archived file time failed: %v", err)
+	}
 
 	builder := &CacheBuilder{DataDir: dataDir, Provider: ProviderCodex}
 	lastMod, err := builder.GetLastDataModified()
 	if err != nil {
 		t.Fatalf("GetLastDataModified() failed: %v", err)
 	}
-	if !lastMod.Equal(expected) {
-		t.Errorf("GetLastDataModified() = %v, want %v", lastMod, expected)
+	if !lastMod.Equal(archivedMod) {
+		t.Errorf("GetLastDataModified() = %v, want archived %v", lastMod, archivedMod)
 	}
 }
 

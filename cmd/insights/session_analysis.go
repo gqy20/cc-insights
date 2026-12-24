@@ -158,8 +158,10 @@ func recordSessionRecordLocked(agg *ProjectAggregate, record ProjectRecord, time
 
 	switch record.Type {
 	case "assistant":
-		stat.AssistantMessageCount++
-		stat.MessageCount++
+		if !record.IsApiErrorMessage {
+			stat.AssistantMessageCount++
+			stat.MessageCount++
+		}
 	case "user":
 		stat.UserMessageCount++
 		stat.MessageCount++
@@ -189,6 +191,10 @@ func recordSessionRecordLocked(agg *ProjectAggregate, record ProjectRecord, time
 		recordSessionTitle(stat, "ai-title", firstNonEmpty(record.AITitle, rawStringField(record.Content, "aiTitle"), rawStringField(record.Message, "aiTitle")))
 	case "custom-title":
 		recordSessionTitle(stat, "custom-title", firstNonEmpty(record.CustomTitle, rawStringField(record.Content, "customTitle"), rawStringField(record.Message, "customTitle")))
+	case "agent-name":
+		// 新版 Claude 的 agent-name 记录实际是会话显示名（与 custom-title 同值），
+		// 不是子代理类型；子代理名字由 subagents/*.meta.json 提供。
+		recordSessionTitle(stat, "agent-name", record.AgentName)
 	case "queue-operation":
 		operation := firstNonEmpty(record.Operation, rawStringField(record.Content, "operation"), rawStringField(record.Message, "operation"))
 		content := firstNonEmpty(rawStringField(record.Content, "content"), rawStringField(record.Message, "content"), rawJSONText(record.Content))

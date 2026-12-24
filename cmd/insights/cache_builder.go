@@ -452,8 +452,8 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 	if resolved, err := filepath.EvalSymlinks(dataDir); err == nil {
 		resolvedDataDir = resolved
 	}
-	rootDir := logRootDir(provider, resolvedDataDir)
 	provider = resolveProvider(provider, resolvedDataDir)
+	rootDirs := logRootDirs(provider, resolvedDataDir)
 	// 新版 opencode（sqlite 布局）：opencode.db 是唯一数据源，跳过文件树扫描。
 	if provider == ProviderOpenCode {
 		if dbPath := openCodeDBPathForDataDir(resolvedDataDir); fileExists(dbPath) {
@@ -482,35 +482,37 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 		ext = dshSessionFile
 	}
 	var files []projectFileInfo
-	err := filepath.WalkDir(rootDir, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
+	for _, rootDir := range rootDirs {
+		err := filepath.WalkDir(rootDir, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if entry.IsDir() || !matchRolloutFile(provider, entry.Name(), ext) {
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return nil
+			}
+			rel, err := filepath.Rel(resolvedDataDir, path)
+			if err != nil {
+				rel = path
+			}
+			relSlash := filepath.ToSlash(rel)
+			if !providerPathRelevant(provider, relSlash) {
+				return nil
+			}
+			files = append(files, projectFileInfo{
+				RelPath: relSlash,
+				AbsPath: path,
+				Size:    info.Size(),
+				ModTime: info.ModTime().UnixNano(),
+			})
 			return nil
-		}
-		if entry.IsDir() || !matchRolloutFile(provider, entry.Name(), ext) {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return nil
-		}
-		rel, err := filepath.Rel(resolvedDataDir, path)
-		if err != nil {
-			rel = path
-		}
-		relSlash := filepath.ToSlash(rel)
-		if !providerPathRelevant(provider, relSlash) {
-			return nil
-		}
-		files = append(files, projectFileInfo{
-			RelPath: relSlash,
-			AbsPath: path,
-			Size:    info.Size(),
-			ModTime: info.ModTime().UnixNano(),
 		})
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].RelPath < files[j].RelPath
@@ -545,20 +547,24 @@ func matchRolloutFile(provider Provider, name, ext string) bool {
 	return strings.HasSuffix(name, ext)
 }
 
-func logRootDir(provider Provider, dataDir string) string {
+// logRootDirs 返回 provider 的日志根目录；Codex 同时包含用户归档的会话目录。
+func logRootDirs(provider Provider, dataDir string) []string {
 	switch resolveProvider(provider, dataDir) {
 	case ProviderCodex:
-		return filepath.Join(dataDir, "sessions")
+		return []string{
+			filepath.Join(dataDir, "sessions"),
+			filepath.Join(dataDir, "archived_sessions"),
+		}
 	case ProviderPi:
-		return filepath.Join(dataDir, "agent", "sessions")
+		return []string{filepath.Join(dataDir, "agent", "sessions")}
 	case ProviderDsh:
-		return filepath.Join(dataDir, "sessions")
+		return []string{filepath.Join(dataDir, "sessions")}
 	case ProviderOpenCode:
-		return filepath.Join(dataDir, "storage")
+		return []string{filepath.Join(dataDir, "storage")}
 	case ProviderZcode:
-		return filepath.Join(dataDir, "cli", "db")
+		return []string{filepath.Join(dataDir, "cli", "db")}
 	default:
-		return filepath.Join(dataDir, "projects")
+		return []string{filepath.Join(dataDir, "projects")}
 	}
 }
 
@@ -685,8 +691,8 @@ func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fi
 			Warn("zcode db 解析失败", "path", filePath, "error", err.Error())
 		}
 		return 0, nil
-	case ProviderQoder:
-		// Claude 兼容 schema，外加按文件来源补全子代理身份。
+	case ProviderQoder, ProviderClaude:
+		// Claude 兼容 schema，外加按文件来源补全子代理身份（Claude/Qoder 共用 subagents 布局）。
 		parseQoderSessionFile(filePath, tf, fileAggregate)
 		return 0, nil
 	default:
@@ -792,11 +798,12 @@ func (cb *CacheBuilder) GetLastDataModified() (time.Time, error) {
 	var lastMod time.Time
 
 	provider := resolveProvider(cb.Provider, cb.DataDir)
-	logDir := logRootDir(provider, cb.DataDir)
-	if err := cb.scanDirectory(logDir, &lastMod); err != nil {
-		// 目录不存在不是错误
-		if !os.IsNotExist(err) {
-			return time.Time{}, err
+	for _, logDir := range logRootDirs(provider, cb.DataDir) {
+		if err := cb.scanDirectory(logDir, &lastMod); err != nil {
+			// 目录不存在不是错误
+			if !os.IsNotExist(err) {
+				return time.Time{}, err
+			}
 		}
 	}
 	// 新版 opencode：库文件在数据目录根部（不在 storage/ 下），且不能整目录扫描

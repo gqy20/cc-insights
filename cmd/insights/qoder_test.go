@@ -337,3 +337,24 @@ func TestParseQoderSessionFileNamesSubagentAgent(t *testing.T) {
 		t.Fatalf("子代理记录没有并入父会话: %+v", agg.SessionStatsMap)
 	}
 }
+
+// Claude 子代理 transcript 与 Qoder 同布局：通过 ProviderClaude 解析入口也要从 meta.json 补名字。
+func TestClaudeSubagentUsesMetaJSONName(t *testing.T) {
+	path := writeQoderSubagentFile(t, t.TempDir(), "aExplore-30c9817e20fe643f", true)
+
+	agg := newProjectAggregate()
+	parseLogFileAggregate(ProviderClaude, path, TimeFilter{}, agg)
+	agg.finalize()
+
+	agent := agg.AgentStats["aExplore-30c9817e20fe643f"]
+	if agent == nil || !agent.IsSidechain || agent.AgentName != "Explore" {
+		t.Fatalf("Claude subagent agent = %+v, want sidechain name Explore", agent)
+	}
+}
+
+func TestClaudeSubagentHashIDWithoutMetaHasNoName(t *testing.T) {
+	path := writeQoderSubagentFile(t, t.TempDir(), "a198373efffd09e7c", false)
+	if got := qoderSubagentName(path); got != "" {
+		t.Fatalf("Claude hash agentID without meta should have no guessed name, got %q", got)
+	}
+}

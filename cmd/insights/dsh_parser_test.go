@@ -14,17 +14,20 @@ var dshFixtureLines = []string{
 	`{"type":"session","version":4,"id":"session-dsh-1","createdAt":1783072800000,"cwd":"E:\\dsh-project","isSeeded":false,"delegationDepth":0}`,
 	`{"type":"user/message","seq":1,"time":1783072801000,"surfaceOp":"append","data":{"content":[{"type":"text","text":"看一下这个项目"}],"source":{"kind":"user","rpcId":"r1","clientTimeZone":"Asia/Shanghai"},"role":"user","id":"u1"}}`,
 	`{"type":"user/message","seq":2,"time":1783072802000,"surfaceOp":"append","data":{"content":[{"type":"text","text":"<system-reminder>injected</system-reminder>"}],"source":{"kind":"time-context"},"role":"user","id":"u2"}}`,
-	`{"type":"assistant/message","seq":3,"time":1783072803000,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"text","text":"好的"}],"source":{"kind":"assistant","provider":"glm","model":"glm-5"}},"usage":{"inputTokens":100,"outputTokens":50,"totalTokens":150}}}`,
+	`{"type":"assistant/message","seq":3,"time":1783072803000,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"text","text":"好的"}],"source":{"kind":"assistant","provider":"glm","model":"glm-5"}},"usage":{"inputTokens":100,"outputTokens":50,"cacheReadTokens":30,"totalTokens":180}}}`,
 	`{"type":"tool/call","seq":4,"time":1783072804000,"surfaceOp":"append","data":{"turn":1,"step":1,"callId":"call-1","name":"bash","arguments":"{\"command\":\"false\"}"}}`,
 	`{"type":"tool/result","seq":5,"time":1783072805000,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call-1"},"toolCallId":"call-1","content":[{"type":"text","text":"Process exited with code 1"}],"isError":true}}}`,
 	`{"type":"tool/call","seq":6,"time":1783072806000,"surfaceOp":"append","data":{"turn":1,"step":1,"callId":"call-2","name":"read","arguments":"not json"}}`,
 	`{"type":"user/message","seq":7,"time":1783072807000,"surfaceOp":"append","data":{"content":[{"type":"text","text":"checkpoint"}],"source":{"kind":"compact-checkpoint"}}}`,
 	`{"type":"user/message","seq":8,"time":1783072808000,"surfaceOp":"append","data":{"content":[{"type":"text","text":"可以，开始吧"}],"source":{"kind":"user-approval"}}}`,
+	`{"type":"session/title","seq":9,"time":1783072808500,"data":{"title":"项目诊断","messageSeqs":[1],"source":{"kind":"fallback"}}}`,
+	`{"type":"turn/end","seq":10,"time":1783072809000,"data":{"turn":1,"reason":{"kind":"completed"}}}`,
+	`{"type":"assistant/attempt","seq":11,"time":1783072809500,"data":{"turn":1,"step":1,"stream":[{"type":"chunk","time":1783072809500,"chunk":{"type":"finish","reason":{"kind":"error","failure":{"code":"RATE_LIMIT","message":"rate limited"}}}}]}}`,
 }
 
-func writeDSHFixture(t *testing.T, dataDir string) string {
+func writeDSHFile(t *testing.T, dataDir, dirName string, lines []string) string {
 	t.Helper()
-	dir := filepath.Join(dataDir, "sessions", "--E-dsh-project--", "session-dsh-1")
+	dir := filepath.Join(dataDir, "sessions", "--E-dsh-project--", dirName)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatalf("mkdir failed: %v", err)
 	}
@@ -33,7 +36,7 @@ func writeDSHFixture(t *testing.T, dataDir string) string {
 		t.Fatalf("zstd writer: %v", err)
 	}
 	var buf bytes.Buffer
-	for _, line := range dshFixtureLines {
+	for _, line := range lines {
 		buf.Write(enc.EncodeAll([]byte(line+"\n"), nil))
 	}
 	enc.Close()
@@ -42,6 +45,11 @@ func writeDSHFixture(t *testing.T, dataDir string) string {
 		t.Fatalf("write failed: %v", err)
 	}
 	return path
+}
+
+func writeDSHFixture(t *testing.T, dataDir string) string {
+	t.Helper()
+	return writeDSHFile(t, dataDir, "session-dsh-1", dshFixtureLines)
 }
 
 func TestParseDSHSessionFileAggregate(t *testing.T) {
@@ -69,8 +77,11 @@ func TestParseDSHSessionFileAggregate(t *testing.T) {
 		t.Fatalf("ProjectStats = %+v, want 1 assistant message", p)
 	}
 	m := agg.ModelUsage["glm/glm-5"]
-	if m == nil || m.Tokens != 150 || m.InputTokens != 100 || m.OutputTokens != 50 {
-		t.Fatalf("ModelUsage = %+v, want tokens=150 in=100 out=50", m)
+	if m == nil || m.Tokens != 180 || m.InputTokens != 100 || m.OutputTokens != 50 || m.CachedInputTokens != 30 {
+		t.Fatalf("ModelUsage = %+v, want tokens=180 in=100 out=50 cached=30", m)
+	}
+	if cost := agg.CostModelStats["glm/glm-5"]; cost == nil || cost.CacheReadTokens != 30 || cost.InputTokens != 100 {
+		t.Fatalf("CostModelStats = %+v, want cacheRead=30 input=100", cost)
 	}
 	bash := agg.ToolStats["Bash"]
 	if bash == nil || bash.CallCount != 1 || bash.FailureCount != 1 {
@@ -81,6 +92,15 @@ func TestParseDSHSessionFileAggregate(t *testing.T) {
 	}
 	if agg.EventTypes["dsh:tool/call"] != 2 {
 		t.Fatalf("EventTypes = %v", agg.EventTypes)
+	}
+	if stat.Title != "项目诊断" || stat.TitleSource != "ai-title" {
+		t.Fatalf("session title = %q/%q, want ai-title from session/title", stat.Title, stat.TitleSource)
+	}
+	if stat.Outcome != "completed" {
+		t.Fatalf("session outcome = %q, want completed from turn/end", stat.Outcome)
+	}
+	if agg.EventTypes["dsh:model_error:rate_limit"] != 1 {
+		t.Fatalf("model error event = %d, want 1 from assistant/attempt", agg.EventTypes["dsh:model_error:rate_limit"])
 	}
 	agg.finalize()
 }
@@ -103,5 +123,31 @@ func TestDSHProviderRegistration(t *testing.T) {
 	}
 	if providerTitle(string(ProviderDsh)) != "DeepSeek Harness" || defaultDataDirForProvider(ProviderDsh) == "" {
 		t.Fatalf("provider registration incomplete")
+	}
+}
+
+func TestParseDSHSubagentSessionMergesIntoParent(t *testing.T) {
+	lines := []string{
+		`{"type":"session","version":4,"id":"session-dsh-sub","createdAt":1783072800000,"cwd":"E:\\dsh-project","parentSession":"session-dsh-1","origin":"subagent","delegationDepth":1,"isSeeded":false}`,
+		`{"type":"assistant/message","seq":1,"time":1783072801000,"data":{"message":{"role":"assistant","content":[{"type":"text","text":"子任务"}],"source":{"kind":"model","provider":"glm","model":"glm-5"}},"usage":{"inputTokens":10,"outputTokens":5,"cacheReadTokens":20,"totalTokens":35}}}`,
+		`{"type":"tool/call","seq":2,"time":1783072802000,"data":{"callId":"sub-call-1","name":"bash","arguments":"{\"command\":\"ls\"}"}}`,
+		`{"type":"tool/result","seq":3,"time":1783072803000,"data":{"message":{"role":"tool","toolCallId":"sub-call-1","isError":false,"content":[{"type":"text","text":"ok"}]}}}`,
+	}
+	path := writeDSHFile(t, t.TempDir(), "session-dsh-sub", lines)
+
+	agg := newProjectAggregate()
+	parseDSHSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	if agg.SessionStatsMap["session-dsh-sub"] != nil {
+		t.Fatal("subagent session should merge into parent session")
+	}
+	parent := agg.SessionStatsMap["session-dsh-1"]
+	if parent == nil || parent.AssistantMessageCount != 1 {
+		t.Fatalf("parent session = %+v, want merged subagent assistant message", parent)
+	}
+	agent := agg.AgentStats["subagent"]
+	if agent == nil || !agent.IsSidechain || agent.ToolCallCount != 1 {
+		t.Fatalf("subagent agent = %+v, want sidechain tool call", agent)
 	}
 }

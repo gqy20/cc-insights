@@ -294,3 +294,75 @@ func TestParseSessionStatsWithFilter_UseAggregate(t *testing.T) {
 
 	t.Logf("✅ ParseSessionStatsWithFilter 正确使用 aggregate: sessions=%d", stats.TotalSessions)
 }
+
+// TestParseProjectFileAPIErrorRecords：Claude/Qoder 的 system/api_error 与
+// assistant isApiErrorMessage（model=<synthetic>）应记 api_error:* 事件，
+// 不污染普通 assistant 消息计数与模型用量。
+func TestParseProjectFileAPIErrorRecords(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "session.jsonl")
+	content := `{"type":"assistant","cwd":"/tmp/proj","sessionId":"s-err","timestamp":"2026-07-03T10:00:00Z","message":{"id":"msg-1","role":"assistant","model":"claude-sonnet-4.5","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"text","text":"ok"}]}}
+{"type":"assistant","cwd":"/tmp/proj","sessionId":"s-err","timestamp":"2026-07-03T10:00:01Z","isApiErrorMessage":true,"error":"rate_limit","apiErrorStatus":429,"apiErrorType":"rate_limit_error","message":{"id":"msg-2","role":"assistant","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0},"content":[{"type":"text","text":"rate limited"}]}}
+{"type":"system","subtype":"api_error","cwd":"/tmp/proj","sessionId":"s-err","timestamp":"2026-07-03T10:00:02Z","error":{"status":429,"message":"429 rate limit exceeded"},"retryAttempt":1}
+{"type":"assistant","cwd":"/tmp/proj","sessionId":"s-err","timestamp":"2026-07-03T10:00:03Z","isApiErrorMessage":true,"error":"authentication_failed","message":{"id":"msg-3","role":"assistant","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0},"content":[]}}
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatalf("write fixture failed: %v", err)
+	}
+
+	agg := newProjectAggregate()
+	parseProjectFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	if got := agg.EventTypes["api_error:rate_limit"]; got != 2 {
+		t.Fatalf("api_error:rate_limit = %d, want 2 (assistant + system), events=%v", got, agg.EventTypes)
+	}
+	if got := agg.EventTypes["api_error:authentication_failed"]; got != 1 {
+		t.Fatalf("api_error:authentication_failed = %d, want 1", got)
+	}
+	if got := agg.EventTypes["assistant"]; got != 1 {
+		t.Fatalf("assistant event count = %d, want 1 (synthetic errors excluded)", got)
+	}
+	if got := agg.DailyActivity["2026-07-03"]; got != 1 {
+		t.Fatalf("DailyActivity = %d, want 1 normal assistant message", got)
+	}
+	if agg.ModelUsage["<synthetic>"] != nil {
+		t.Fatalf("synthetic error message leaked into ModelUsage: %+v", agg.ModelUsage["<synthetic>"])
+	}
+	if m := agg.ModelUsage["claude-sonnet-4.5"]; m == nil || m.Count != 1 || m.Tokens != 15 {
+		t.Fatalf("ModelUsage = %+v, want count=1 tokens=15", m)
+	}
+	if stat := agg.SessionStatsMap["s-err"]; stat == nil || stat.AssistantMessageCount != 1 || stat.MessageCount != 1 {
+		t.Fatalf("SessionStats = %+v, want assistant=1 message=1", stat)
+	}
+	daily := agg.DailyRuntime["2026-07-03"]
+	if daily.EventTypes["api_error:rate_limit"] != 2 || daily.EventTypes["api_error:authentication_failed"] != 1 {
+		t.Fatalf("DailyRuntime events = %v, want api_error events for time-range queries", daily.EventTypes)
+	}
+	if len(agg.EventSamples) == 0 || agg.EventSamples[0].Type != "api_error:rate_limit" {
+		t.Fatalf("EventSamples = %+v, want api_error sample", agg.EventSamples)
+	}
+}
+
+func TestParseProjectFileAgentNameIsSessionTitle(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "session.jsonl")
+	content := `{"type":"assistant","cwd":"/tmp/proj","sessionId":"s-title","timestamp":"2026-07-03T10:00:00Z","message":{"id":"msg-1","role":"assistant","model":"claude-sonnet-4.5","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"text","text":"ok"}]}}
+{"type":"agent-name","agentName":"我的会话名","sessionId":"s-title","timestamp":"2026-07-03T10:00:01Z"}
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatalf("write fixture failed: %v", err)
+	}
+
+	agg := newProjectAggregate()
+	parseProjectFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	stat := agg.SessionStatsMap["s-title"]
+	if stat == nil || stat.Title != "我的会话名" || stat.TitleSource != "agent-name" {
+		t.Fatalf("session title = %+v, want agent-name as fallback session title", stat)
+	}
+	if main := agg.AgentStats["main"]; main != nil && main.AgentName != "" {
+		t.Fatalf("agent-name should not pollute main AgentName, got %q", main.AgentName)
+	}
+}

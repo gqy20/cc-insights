@@ -82,6 +82,9 @@ func TestParsePiSessionFileAggregate(t *testing.T) {
 	if agg.EventTypes["compaction"] != 1 {
 		t.Fatalf("compaction events=%d, want 1", agg.EventTypes["compaction"])
 	}
+	if agg.ContextStats == nil || agg.ContextStats.ContextCompactions != 1 {
+		t.Fatalf("ContextStats=%+v, want compactions=1", agg.ContextStats)
+	}
 }
 
 func TestParsePiTailIncremental(t *testing.T) {

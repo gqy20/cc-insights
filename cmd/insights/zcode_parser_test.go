@@ -81,6 +81,9 @@ values ('mu-1', 'sess-z1', 'GLM-5.3', 'completed', ` + ms(base) + `, 2000, 800, 
 		// 模型侧失败 → 事件信号
 		`insert into model_usage (id, session_id, model_id, status, started_at, duration_ms, computed_total_tokens)
 values ('mu-2', 'sess-z1', 'GLM-5.3', 'error', ` + ms(base.Add(20*time.Second)) + `, 0, 0)`,
+		// 新版重试失败尝试：completed + error_type，同样记模型错误且不计入耗时
+		`insert into model_usage (id, session_id, model_id, status, error_type, started_at, duration_ms, time_to_first_token_ms, computed_total_tokens)
+values ('mu-3', 'sess-z1', 'GLM-5.3', 'completed', 'timeout', ` + ms(base.Add(40*time.Second)) + `, 5000, 900, 0)`,
 		// tool_usage：call-z2 无 exit_code（timeout 文本分类）；call-z5 有 exit_code=3
 		`insert into tool_usage (id, session_id, tool_call_id, tool_name, status, error_type, exit_code, destructive) values
 ('tu-1', 'sess-z1', 'call-z2', 'Read', 'error', 'tool_timeout', 0, 0)`,
@@ -199,9 +202,15 @@ func TestParseZCodeDBAggregate(t *testing.T) {
 		t.Fatalf("TotalTTFTMs = %d, want 800", modelStat.TotalTTFTMs)
 	}
 
-	// 模型侧失败 → 事件信号；destructive 工具 → 风险事件。
+	// 模型侧失败 → 事件信号；completed+error_type 的重试失败尝试同样入账且不计耗时。
 	if agg.EventTypes["zcode:model_error:unknown"] != 1 {
 		t.Fatalf("model error event = %d, want 1", agg.EventTypes["zcode:model_error:unknown"])
+	}
+	if agg.EventTypes["zcode:model_error:timeout"] != 1 {
+		t.Fatalf("retry timeout model error event = %d, want 1", agg.EventTypes["zcode:model_error:timeout"])
+	}
+	if modelStat.TotalRoundTripMs != 2000 || modelStat.TotalTTFTMs != 800 {
+		t.Fatalf("failed attempt leaked into latency: roundTrip=%d ttft=%d, want 2000/800", modelStat.TotalRoundTripMs, modelStat.TotalTTFTMs)
 	}
 	if agg.EventTypes["zcode:destructive_tool"] != 1 {
 		t.Fatalf("destructive tool event = %d, want 1", agg.EventTypes["zcode:destructive_tool"])

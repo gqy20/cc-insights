@@ -46,6 +46,9 @@ time_created integer, time_updated integer)`,
 ('m-u1', 'ses-oc1', ` + ms(base) + `, '{"role":"user","agent":"build","model":{"providerID":"glm","modelID":"glm-5v-turbo"}}')`,
 		`insert into message (id, session_id, time_created, data) values
 ('m-a1', 'ses-oc1', ` + ms(base.Add(10*time.Second)) + `, '{"role":"assistant","agent":"build"}')`,
+		// 新版 assistant：顶层 providerID/modelID、message 级 error，且无 step-finish（tokens 走消息兜底）。
+		`insert into message (id, session_id, time_created, data) values
+('m-a2', 'ses-oc1', ` + ms(base.Add(2*time.Minute)) + `, '{"role":"assistant","agent":"build","providerID":"openai","modelID":"gpt-5.4","error":{"name":"MessageAbortedError","data":{"message":"Aborted"}},"tokens":{"total":200,"input":100,"output":50,"reasoning":10,"cache":{"read":40,"write":0}}}')`,
 		// 子代理会话的 assistant（agent=explore → sidechain）
 		`insert into message (id, session_id, time_created, data) values
 ('m-sub-a1', 'ses-oc-sub', ` + ms(base.Add(time.Minute)) + `, '{"role":"assistant","agent":"explore"}')`,
@@ -91,9 +94,9 @@ func TestParseOpenCodeDBAggregate(t *testing.T) {
 	}
 	agg.finalize()
 
-	// 消息计数：主会话 1 + 子代理 1（归并），模型传播 glm/glm-5v-turbo。
-	if got := agg.DailyActivity["2026-06-15"]; got != 2 {
-		t.Fatalf("daily assistant messages = %d, want 2", got)
+	// 消息计数：主会话 2 + 子代理 1（归并），模型传播 glm/glm-5v-turbo。
+	if got := agg.DailyActivity["2026-06-15"]; got != 3 {
+		t.Fatalf("daily assistant messages = %d, want 3", got)
 	}
 	session := agg.SessionStatsMap["ses-oc1"]
 	if session == nil {
@@ -130,6 +133,13 @@ func TestParseOpenCodeDBAggregate(t *testing.T) {
 	}
 	if stat := agg.CostModelStats["glm/glm-5v-turbo"]; stat == nil || stat.TotalTokens != 11199 {
 		t.Fatalf("CostModelStats = %#v, want 11199 tokens", agg.CostModelStats["glm/glm-5v-turbo"])
+	}
+	// 新版 assistant：顶层 modelID/providerID 直接归因；无 step-finish 时用 message.tokens 兜底。
+	if usage := agg.ModelUsage["openai/gpt-5.4"]; usage == nil || usage.Tokens != 200 || usage.InputTokens != 100 || usage.CachedInputTokens != 40 || usage.OutputTokens != 50 || usage.ReasoningOutputTokens != 10 {
+		t.Fatalf("new-schema ModelUsage = %#v, want openai/gpt-5.4 tokens=200 in=100 cached=40 out=50 reasoning=10", usage)
+	}
+	if got := agg.EventTypes["opencode:message_error:MessageAbortedError"]; got != 1 {
+		t.Fatalf("message error event = %d, want 1, events=%v", got, agg.EventTypes)
 	}
 
 	// 失败分类：read 的 error 文本 "no such file or directory" → bash/not_found 类。

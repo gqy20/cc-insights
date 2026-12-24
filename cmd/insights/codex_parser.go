@@ -26,6 +26,8 @@ type codexSessionState struct {
 	StartedAt    time.Time
 	PendingTools map[string]*codexPendingTool
 	ActivePlan   bool
+	AgentID      string
+	IsSidechain  bool
 }
 
 type codexPendingTool struct {
@@ -89,6 +91,9 @@ func scanCodexRecords(f *os.File, state *codexSessionState, tf TimeFilter, agg *
 			parseCodexResponseItem(record.Payload, state, timestamp, agg)
 		case "event_msg":
 			parseCodexEventMessage(record.Payload, state, timestamp, agg)
+		case "compacted":
+			// 新版 Codex 直接写顶层 compacted（替代 event_msg/context_compacted）。
+			recordCodexContextCompacted(state, timestamp, agg)
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -287,6 +292,18 @@ func parseCodexResponseItem(raw json.RawMessage, state *codexSessionState, times
 		recordCodexToolCall(agg, state, "web_search", payload.CallID, nil, timestamp)
 	case "tool_search_call":
 		recordCodexToolCall(agg, state, "tool_search", payload.CallID, nil, timestamp)
+	case "tool_search_output":
+		pending := state.PendingTools[payload.CallID]
+		if pending == nil || pending.ResultRecorded {
+			break
+		}
+		classification := toolFailureClassification{}
+		if payload.Status == "failed" || payload.Status == "error" {
+			classification = newFailureClassification("tool_error", "mcp", "tool_search_failed")
+			classification.Basis = "status"
+		}
+		recordCodexToolResult(agg, pending, classification, "tool search status: "+payload.Status, timestamp, 0)
+		delete(state.PendingTools, payload.CallID)
 	case "function_call_output", "custom_tool_call_output":
 		recordCodexWeakToolResult(state, payload.CallID, payload.Output, timestamp)
 	}

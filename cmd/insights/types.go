@@ -1297,6 +1297,11 @@ type ProjectRecord struct {
 	Operation             string          `json:"operation"`
 	DurationMs            int             `json:"durationMs"`
 	MessageCount          int             `json:"messageCount"`
+	IsApiErrorMessage     bool            `json:"isApiErrorMessage"`
+	Error                 json.RawMessage `json:"error"`
+	AgentName             string          `json:"agentName"`
+	ApiErrorType          string          `json:"apiErrorType"`
+	ApiErrorStatus        int             `json:"apiErrorStatus"`
 	HookCount             int             `json:"hookCount"`
 	HookErrors            []interface{}   `json:"hookErrors"`
 	PreventedContinuation bool            `json:"preventedContinuation"`
