@@ -1294,6 +1294,11 @@ func mergeContextStats(dst *ProjectAggregate, src *ContextAnalysisData) {
 	dst.ContextStats.TotalCachedInputTokens += src.TotalCachedInputTokens
 	dst.ContextStats.TotalCacheCreationTokens += src.TotalCacheCreationTokens
 	dst.ContextStats.TotalReasoningTokens += src.TotalReasoningTokens
+	dst.ContextStats.APIRequests += src.APIRequests
+	dst.ContextStats.TotalAPIRequestChars += src.TotalAPIRequestChars
+	if src.MaxAPIRequestChars > dst.ContextStats.MaxAPIRequestChars {
+		dst.ContextStats.MaxAPIRequestChars = src.MaxAPIRequestChars
+	}
 	// 上下文构成占比按类别取最大值：max 是单调量，跨文件/跨天合并都不会失真。
 	for name, share := range src.CategoryShares {
 		if dst.ContextStats.CategoryShares == nil {

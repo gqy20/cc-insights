@@ -112,6 +112,7 @@ func parseProjectFileAggregateWithAgentName(filePath string, tf TimeFilter, agg 
 	accountedResponses := make(map[string]bool)
 	// 子代理文件里出现过的 agentId，解析结束后统一补可读名字。
 	seenAgentIDs := make(map[string]bool)
+	lastDateKey := "" // 最近一条带时间戳行的日期；api-request-blob 行无时间戳，归入它
 	scanner := newJSONLScanner(f)
 	for scanner.Scan() {
 		var record ProjectRecord
@@ -123,6 +124,33 @@ func parseProjectFileAggregateWithAgentName(filePath string, tf TimeFilter, agg 
 		}
 
 		timestamp, hasTimestamp := parseProjectRecordTimestamp(record.Timestamp)
+		if hasTimestamp {
+			lastDateKey = timestamp.Format("2006-01-02")
+		}
+
+		// api-request-blob：新版 Claude Code 记录的完整 LLM 请求正文（行内无时间戳），
+		// 字符数是模型真实输入规模的忠实口径。行本身不带日期，归入最近一条带时间戳行的日期；
+		// 文件级聚合计入全部（日期归档由按天快照负责）。
+		if record.Type == "api-request-blob" {
+			size := len(record.Message)
+			if size == 0 {
+				size = len(scanner.Bytes())
+			}
+			targets := []*ProjectAggregate{agg}
+			if lastDateKey != "" {
+				targets = append(targets, ensureDailyRuntimeAggregate(agg, lastDateKey))
+			}
+			for _, target := range targets {
+				stats := ensureContextStats(target)
+				stats.APIRequests++
+				stats.TotalAPIRequestChars += int64(size)
+				if size > stats.MaxAPIRequestChars {
+					stats.MaxAPIRequestChars = size
+				}
+			}
+			continue
+		}
+
 		if hasTimestamp && !tf.Contains(timestamp) {
 			continue
 		}

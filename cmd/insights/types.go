@@ -703,6 +703,11 @@ type ContextAnalysisData struct {
 	TotalCachedInputTokens   int                `json:"total_cached_input_tokens"`
 	TotalCacheCreationTokens int                `json:"total_cache_creation_tokens,omitempty"`
 	TotalReasoningTokens     int                `json:"total_reasoning_tokens"`
+	// api-request-blob 是新版 Claude Code 记录的完整 LLM 请求正文（无时间戳），
+	// 字符数是模型真实输入规模的忠实口径；旧版本与其它 provider 不写，保持 0。
+	APIRequests          int   `json:"api_requests,omitempty"`
+	TotalAPIRequestChars int64 `json:"total_api_request_chars,omitempty"`
+	MaxAPIRequestChars   int   `json:"max_api_request_chars,omitempty"`
 }
 
 // FileAnalysisData 文件与编辑质量分析结果

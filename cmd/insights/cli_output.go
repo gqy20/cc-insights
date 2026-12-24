@@ -1011,6 +1011,11 @@ func contextEvidence(context *ContextAnalysisData) []string {
 			formatDurationMs(context.CompactDurationMs),
 			summary))
 	}
+	if context.APIRequests > 0 {
+		avg := int(context.TotalAPIRequestChars / int64(context.APIRequests))
+		lines = append(lines, fmt.Sprintf("API 请求体: %s 次  平均 %s 字符  最大 %s 字符（新版 Claude 记录，真实输入规模）",
+			formatInt(context.APIRequests), formatCompactInt(avg), formatCompactInt(context.MaxAPIRequestChars)))
+	}
 	if context.CompactMaxPreTokens > 0 {
 		lines = append(lines, fmt.Sprintf("单次压缩前最大上下文: %s token", formatCompactInt(context.CompactMaxPreTokens)))
 	}
