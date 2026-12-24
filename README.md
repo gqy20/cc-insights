@@ -61,8 +61,8 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 
 | 平台 | 文件 |
 |------|------|
-| macOS · Apple Silicon | `cc-insights_<ver>_darwin_arm64.tar.gz` |
-| macOS · Intel | `cc-insights_<ver>_darwin_amd64.tar.gz` |
+| macOS · Apple Silicon | `cc-insights_<ver>_darwin_arm64.tar.xz` |
+| macOS · Intel | `cc-insights_<ver>_darwin_amd64.tar.xz` |
 | Linux · amd64 | `cc-insights_<ver>_linux_amd64.tar.gz` |
 | Linux · arm64 | `cc-insights_<ver>_linux_arm64.tar.gz` |
 | Windows · amd64 | `cc-insights_<ver>_windows_amd64.zip` / `.exe` |
@@ -73,9 +73,10 @@ macOS / Linux 命令行获取最新版并安装到 `~/.local/bin`：
 VERSION=$(curl -fsSL https://api.github.com/repos/gqy20/cc-insights/releases/latest | grep -m1 '"tag_name"' | cut -d'"' -f4)
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')   # darwin / linux
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-curl -fsSL -o /tmp/cc-insights.tar.gz \
-  "https://github.com/gqy20/cc-insights/releases/download/${VERSION}/cc-insights_${VERSION}_${OS}_${ARCH}.tar.gz"
-mkdir -p ~/.local/bin && tar xzf /tmp/cc-insights.tar.gz -C ~/.local/bin --strip-components=1 "cc-insights_${VERSION}_${OS}_${ARCH}/cc-insights"
+EXT=$([ "$OS" = darwin ] && echo tar.xz || echo tar.gz)   # macOS 用 tar.xz，系统自带 tar 可直接解压
+curl -fsSL -o "/tmp/cc-insights.${EXT}" \
+  "https://github.com/gqy20/cc-insights/releases/download/${VERSION}/cc-insights_${VERSION}_${OS}_${ARCH}.${EXT}"
+mkdir -p ~/.local/bin && tar xf "/tmp/cc-insights.${EXT}" -C ~/.local/bin --strip-components=1 "cc-insights_${VERSION}_${OS}_${ARCH}/cc-insights"
 chmod +x ~/.local/bin/cc-insights
 ```
 
@@ -84,8 +85,10 @@ Windows 直接下载 `cc-insights_<ver>_windows_amd64.exe`，放到 `~/.local/bi
 **源码构建（需要 Go 1.26+，会自动构建前端）**
 
 ```bash
-make build          # 先 pnpm 前端再 go build（static + strip + UPX），输出 ./cc-insights
+make build          # 先 pnpm 前端再 go build（static + strip），输出 ./cc-insights
 ```
+
+Linux / Windows 本机装了 `upx` 时会额外压缩二进制；macOS 跳过 UPX（UPX 会剥离代码签名，压缩后的二进制无法运行）。
 
 Windows 原生 PowerShell / cmd 也可直接用 Go 构建：
 
@@ -267,7 +270,7 @@ cc-insights --data ~/.claude 2>&1 | tee debug.log
 **图表不显示 / 数据加载慢**
 
 1. F12 打开开发者工具，检查 Console 与 Network 是否有请求失败。
-2. 运行 `make bench` 看并发解析耗时；`nproc` 查看可用核心数。
+2. 运行 `make bench` 看并发解析耗时；`sysctl -n hw.ncpu`（macOS）/ `nproc`（Linux）查看可用核心数。
 
 ## 发布
 

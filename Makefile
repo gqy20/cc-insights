@@ -17,12 +17,15 @@ web-build:
 	@cd web && pnpm install --silent && pnpm run build
 	@echo "✅ 前端构建完成 -> cmd/insights/static/dist/"
 
-# 构建单二进制文件（静态链接 + UPX 压缩，可直接运行）
+# 构建单二进制文件（静态链接，可直接运行；Linux/Windows 有 upx 时额外压缩）
+# macOS 不做 UPX：UPX 会剥离代码签名，Apple Silicon 上压缩后的二进制会被系统直接 kill。
 build: web-build
 	@echo "🔨 构建 $(BINARY)..."
 	@CGO_ENABLED=0 go build -trimpath -tags=prod $(LDFLAGS) -o $(BINARY) ./cmd/insights
 	@echo "✅ 构建完成: ./$(BINARY) ($$(ls -lh $(BINARY) | awk '{print $$5}'))"
-	@if which upx >/dev/null 2>&1; then \
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		if which upx >/dev/null 2>&1; then echo "ℹ️ macOS 跳过 UPX（会剥离代码签名，压缩后无法运行）"; fi; \
+	elif which upx >/dev/null 2>&1; then \
 		cp $(BINARY) $(BINARY).original 2>/dev/null || true; \
 		upx --best --lzma $(BINARY); \
 		echo "📦 UPX 压缩后: $$(ls -lh $(BINARY) | awk '{print $$5}')"; \
@@ -53,17 +56,18 @@ bench-all:
 	@go run -tags=bench ./cmd/insights -data ../data -range all
 
 # ─── 发布版本 ──────────────────────────────────────────────
-# 产物: {name}_{version}_{os}_{arch}.{tar.gz|zip} + checksums.txt
+# 产物: {name}_{version}_{os}_{arch}.{tar.gz|tar.xz|zip} + checksums.txt
+# macOS 用 tar.xz（bsdtar 原生解压，比 tar.gz 约小 25%）
 release: clean web-build
 	@echo "📦 构建发布版本..."
 	@mkdir -p $(RELEASE_DIR) $(PACKAGE_DIR)
 	@\
 	for platform in \
 		"linux:amd64:tar.gz" "linux:arm64:tar.gz" \
-		"darwin:amd64:tar.gz" "darwin:arm64:tar.gz" \
+		"darwin:amd64:tar.xz" "darwin:arm64:tar.xz" \
 		"windows:amd64:zip"; do \
 		GOOS=$${platform%%:*}; rest=$${platform#*:}; \
-		GOARCH=$${rest%%:*}; ARCHIVE=$${rest##:*}; \
+		GOARCH=$${rest%%:*}; ARCHIVE=$${rest##*:}; \
 		ext=""; [ "$$GOOS" = "windows" ] && ext=".exe"; \
 		artifact_base="$(BINARY)_$(VERSION)_$${GOOS}_$${GOARCH}"; \
 		package_dir="$(PACKAGE_DIR)/$${artifact_base}"; \
@@ -75,6 +79,8 @@ release: clean web-build
 		cp LICENSE "$$package_dir/LICENSE" 2>/dev/null || true; \
 		if [ "$$ARCHIVE" = "zip" ]; then \
 			(cd $(PACKAGE_DIR) && zip -r "../$(RELEASE_DIR)/$${artifact_base}.zip" "$${artifact_base}"); \
+		elif [ "$$ARCHIVE" = "tar.xz" ]; then \
+			tar -C $(PACKAGE_DIR) -cJf "$(RELEASE_DIR)/$${artifact_base}.tar.xz" "$${artifact_base}"; \
 		else \
 			tar -C $(PACKAGE_DIR) -czf "$(RELEASE_DIR)/$${artifact_base}.tar.gz" "$${artifact_base}"; \
 		fi; \
@@ -93,7 +99,7 @@ help:
 	@echo "用法: make [目标]"
 	@echo ""
 	@echo "目标:"
-	@echo "  make build      构建单二进制 (~2MB，静态+UPX，可直接运行)"
+	@echo "  make build      构建单二进制 (静态；Linux/Windows 有 UPX 时压缩)"
 	@echo "  make run        构建并运行"
 	@echo "  make run-dev    开发模式运行 (-data ../data)"
 	@echo "  make test       运行测试"

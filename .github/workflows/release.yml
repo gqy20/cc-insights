@@ -84,10 +84,10 @@ jobs:
             archive: zip
           - goos: darwin
             goarch: amd64
-            archive: tar.gz
+            archive: tar.xz
           - goos: darwin
             goarch: arm64
-            archive: tar.gz
+            archive: tar.xz
     steps:
       - name: Check out code
         uses: actions/checkout@v5
@@ -162,6 +162,8 @@ jobs:
               zip -r "../dist/${artifact_base}.zip" "${artifact_base}"
             )
             cp "${package_dir}/${BINARY_NAME}${ext}" "dist/${artifact_base}${ext}"
+          elif [[ "${ARCHIVE_FORMAT}" == "tar.xz" ]]; then
+            tar -C package -cJf "dist/${artifact_base}.tar.xz" "${artifact_base}"
           else
             tar -C package -czf "dist/${artifact_base}.tar.gz" "${artifact_base}"
           fi
@@ -224,8 +226,8 @@ jobs:
             echo "|------|------|"
             echo "| Linux (x86_64) | \`${binary_name}_${VERSION}_linux_amd64.tar.gz\` |"
             echo "| Linux (arm64) | \`${binary_name}_${VERSION}_linux_arm64.tar.gz\` |"
-            echo "| macOS (Intel) | \`${binary_name}_${VERSION}_darwin_amd64.tar.gz\` |"
-            echo "| macOS (Apple Silicon) | \`${binary_name}_${VERSION}_darwin_arm64.tar.gz\` |"
+            echo "| macOS (Intel) | \`${binary_name}_${VERSION}_darwin_amd64.tar.xz\` |"
+            echo "| macOS (Apple Silicon) | \`${binary_name}_${VERSION}_darwin_arm64.tar.xz\` |"
             echo "| Windows (x86_64) | \`${binary_name}_${VERSION}_windows_amd64.exe\` / \`.zip\` |"
             echo "| 校验和 | \`checksums.txt\` |"
             echo
