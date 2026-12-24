@@ -74,10 +74,10 @@ func writeSqliteExportFixture(t *testing.T) string {
 	}
 	defer db.Close()
 	for _, q := range []string{
-		"create table session (id text primary key, directory text, path text)",
+		"create table session (id text primary key, directory text, path text, parent_id text)",
 		"create table message (id text primary key, session_id text, time_created integer, sequence integer, data text)",
 		"create table part (id text primary key, message_id text, time_created integer, sequence integer, data text)",
-		`insert into session values ('sess1', 'E:\proj', NULL)`,
+		`insert into session values ('sess1', 'E:\proj', NULL, '')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -106,6 +106,41 @@ func writeSqliteExportFixture(t *testing.T) string {
 		}
 	}
 	return path
+}
+
+func TestHumanDailyTableSubagentSplit(t *testing.T) {
+	msgs := []humanMessage{
+		{Time: "2026-07-03T10:00:00Z", Provider: "dsh", Text: "主窗口"},
+		{Time: "2026-07-03T11:00:00Z", Provider: "dsh", Subagent: true, Text: "子窗口"},
+		{Time: "2026-07-04T09:00:00Z", Provider: "dsh", Text: "第二天"},
+	}
+	rows := buildHumanDailyTable(msgs)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3: %+v", len(rows), rows)
+	}
+	var main, sub int
+	for _, r := range rows {
+		if r.Date != "2026-07-03" {
+			continue
+		}
+		if strings.HasSuffix(r.Provider, ":sub") {
+			sub = r.Count
+		} else {
+			main = r.Count
+		}
+	}
+	if main != 1 || sub != 1 {
+		t.Fatalf("main=%d sub=%d, want 1/1; rows=%+v", main, sub, rows)
+	}
+	var next int
+	for _, r := range rows {
+		if r.Date == "2026-07-04" {
+			next = r.Count
+		}
+	}
+	if next != 1 {
+		t.Fatalf("next day = %d, want 1", next)
+	}
 }
 
 func TestCollectSqliteHumanMessages(t *testing.T) {

@@ -26,10 +26,12 @@ type dshRecord struct {
 }
 
 type dshSessionHead struct {
-	Type      string `json:"type"`
-	ID        string `json:"id"`
-	Cwd       string `json:"cwd"`
-	CreatedAt int64  `json:"createdAt"`
+	Type            string `json:"type"`
+	ID              string `json:"id"`
+	Cwd             string `json:"cwd"`
+	CreatedAt       int64  `json:"createdAt"`
+	DelegationDepth int    `json:"delegationDepth"`
+	IsSeeded        bool   `json:"isSeeded"`
 }
 
 type dshContent struct {

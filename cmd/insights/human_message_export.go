@@ -26,6 +26,7 @@ import (
 type humanMessage struct {
 	Time     string   `json:"time"`
 	Provider string   `json:"provider"`
+	Subagent bool     `json:"subagent,omitempty"` // 消息发生在子智能体会话窗口里
 	Project  string   `json:"project"`
 	Session  string   `json:"session"`
 	Kind     string   `json:"kind"` // task | followup | correction | approval | continue
@@ -63,6 +64,7 @@ var humanContinueRe = regexp.MustCompile(`^(继续|接着|go on|next)[。\s]*$`)
 
 type humanCollector struct {
 	provider string
+	subagent bool
 	tf       TimeFilter
 	home     string
 	seen     map[string]bool
@@ -80,6 +82,10 @@ func newHumanCollector(provider string, tf TimeFilter) *humanCollector {
 
 func (c *humanCollector) startSession(project, session string) {
 	c.project, c.session, c.count, c.lastAssistant = project, session, 0, ""
+}
+
+func (c *humanCollector) setSubagent(v bool) {
+	c.subagent = v
 }
 
 func (c *humanCollector) assistant(text string) {
@@ -112,7 +118,7 @@ func (c *humanCollector) user(ts time.Time, text string) {
 	context, _ := redactHumanText(tailRunes(strings.TrimSpace(c.lastAssistant), 600), c.home)
 	msg := humanMessage{
 		Time: ts.UTC().Format(time.RFC3339), Provider: c.provider, Project: redactHome(c.project, c.home),
-		Session: c.session, Kind: kind, Text: text, Context: context, Redacted: redacted,
+		Session: c.session, Kind: kind, Subagent: c.subagent, Text: text, Context: context, Redacted: redacted,
 	}
 	if normalized := strings.Join(strings.Fields(text), " "); normalized != "" {
 		msg.Repeated = c.seen[normalized]
@@ -378,6 +384,7 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderDsh), tf
 		c.startSession("", filepath.Base(filepath.Dir(path)))
+		c.setSubagent(false)
 		f, err := os.Open(path)
 		if err != nil {
 			return
@@ -398,6 +405,7 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 				var head dshSessionHead
 				if json.Unmarshal(scanner.Bytes(), &head) == nil {
 					c.project, c.session = head.Cwd, head.ID
+					c.setSubagent(head.DelegationDepth > 0 || head.IsSeeded || head.Type == "session/subagent")
 				}
 				continue
 			}
@@ -456,14 +464,16 @@ func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider,
 	}
 	defer db.Close()
 	projects := map[string]string{}
-	rows, err := db.Query(`select id, coalesce(directory, ''), coalesce(path, '') from session`)
+	rows, err := db.Query(`select id, coalesce(directory, ''), coalesce(path, ''), coalesce(parent_id, '') from session`)
 	if err != nil {
 		return nil, err
 	}
+	subSessions := map[string]bool{}
 	for rows.Next() {
-		var id, directory, path string
-		if rows.Scan(&id, &directory, &path) == nil {
+		var id, directory, path, parent string
+		if rows.Scan(&id, &directory, &path, &parent) == nil {
 			projects[id] = firstNonEmpty(directory, path)
+			subSessions[id] = parent != ""
 		}
 	}
 	rows.Close()
@@ -506,6 +516,7 @@ func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider,
 			flush()
 			currentID, texts = "", nil
 			c.startSession(projects[session], session)
+			c.setSubagent(subSessions[session])
 			currentSession = session
 		}
 		if id != currentID {
@@ -551,6 +562,7 @@ type humanDailyRow struct {
 
 // buildHumanDailyTable 按本地日期聚合。
 func buildHumanDailyTable(msgs []humanMessage) []humanDailyRow {
+	// 子智能体窗口里的消息单独作为一列（provider 名后缀 ":sub"），便于对比。
 	m := map[string]int{}
 	for _, msg := range msgs {
 		if msg.Time == "" {
@@ -560,7 +572,11 @@ func buildHumanDailyTable(msgs []humanMessage) []humanDailyRow {
 		if err != nil {
 			continue
 		}
-		m[t.Local().Format("2006-01-02")+"\x00"+msg.Provider]++
+		p := msg.Provider
+		if msg.Subagent {
+			p += ":sub"
+		}
+		m[t.Local().Format("2006-01-02")+"\x00"+p]++
 	}
 	rows := make([]humanDailyRow, 0, len(m))
 	for k, n := range m {
@@ -612,7 +628,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
 	header := "日期        " + fmt.Sprintf("%12s 合计", "渠道→")
 	for _, p := range names {
-		header += fmt.Sprintf("%10s", p)
+		header += fmt.Sprintf("%12s", p)
 	}
 	fmt.Fprintln(w, header)
 	for _, d := range dates {
@@ -623,13 +639,13 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		}
 		line += fmt.Sprintf("%17d", dayTotal)
 		for _, p := range names {
-			line += fmt.Sprintf("%10d", byDay[d][p])
+			line += fmt.Sprintf("%12d", byDay[d][p])
 		}
 		fmt.Fprintln(w, line)
 	}
 	foot := "合计        " + fmt.Sprintf("%17d", total)
 	for _, p := range names {
-		foot += fmt.Sprintf("%10d", providers[p])
+		foot += fmt.Sprintf("%12d", providers[p])
 	}
 	fmt.Fprintln(w, foot)
 }
