@@ -11,11 +11,13 @@ import (
 
 func TestCanonicalCommandModel(t *testing.T) {
 	cases := map[string]string{
-		"anthropic/claude-sonnet-4-5": "claude-sonnet-4-5",
-		"openrouter/openai/gpt-5.4":   "gpt-5.4",
-		"claude-sonnet-4-5":           "claude-sonnet-4-5",
-		"glm/glm-5v-turbo":            "glm-5v-turbo",
-		"  ":                          "unknown",
+		"anthropic/claude-sonnet-4-5":             "claude-sonnet-4-5",
+		"openrouter/openai/gpt-5.4":               "gpt-5.4",
+		"claude-sonnet-4-5":                       "claude-sonnet-4-5",
+		"glm/glm-5v-turbo":                        "glm-5v-turbo",
+		"GLM-5.4":                                 "glm-5.4",
+		"magpie/opencode-go/deepseek-v4.1-flash":  "deepseek-v4.1-flash",
+		"  ":                                      "unknown",
 		"model-without-prefix-but/inside-slashes": "inside-slashes",
 	}
 	for input, want := range cases {
@@ -27,13 +29,15 @@ func TestCanonicalCommandModel(t *testing.T) {
 
 func TestCanonicalProjectPath(t *testing.T) {
 	cases := map[string]string{
-		`E:\AI\Demo\`:      "E:/ai/demo",
-		`e:/ai/demo`:       "E:/ai/demo",
-		`/mnt/e/ai/demo/`:  "E:/ai/demo",
-		`/home/user/repo/`: "/home/user/repo",
-		`/`:                "/",
-		`C:\`:              "C:/",
-		`E:/ai//demo`:      "E:/ai/demo",
+		`E:\AI\Demo\`:          "E:/ai/demo",
+		`e:/ai/demo`:           "E:/ai/demo",
+		`/mnt/e/ai/demo/`:      "E:/ai/demo",
+		`/e/ai/demo/`:          "E:/ai/demo",
+		`/home/user/repo/`:     "/home/user/repo",
+		`/`:                    "/",
+		`C:\`:                  "C:/",
+		`E:/ai//demo`:          "E:/ai/demo",
+		`\\SERVER\Share\Repo\`: "//server/share/repo",
 	}
 	for input, want := range cases {
 		if got := canonicalProjectPath(input); got != want {
@@ -223,6 +227,12 @@ func TestBuildCommandCompareReport(t *testing.T) {
 	}
 	if decoded.TotalStrata != 2 || len(decoded.Strata) != 2 || decoded.Strata[0].Provider != "claude" {
 		t.Fatalf("decoded report=%+v", decoded)
+	}
+	if len(decoded.Capabilities) != 2 || decoded.Capabilities[0].Provider != "claude" || decoded.Capabilities[1].Provider != "codex" {
+		t.Fatalf("compare capabilities=%+v, want claude/codex", decoded.Capabilities)
+	}
+	if !decoded.Capabilities[0].CacheWrite || decoded.Capabilities[1].CacheWrite || decoded.Capabilities[1].CacheNote == "" {
+		t.Fatalf("compare capabilities notes=%+v, want codex missing cache-write note", decoded.Capabilities)
 	}
 }
 

@@ -79,14 +79,15 @@ type cliFailureReport struct {
 }
 
 type cliCostReport struct {
-	Provider  string               `json:"provider"`
-	TimeRange TimeRangeInfo        `json:"time_range"`
-	Totals    TokenUsageBreakdown  `json:"totals"`
-	Context   *ContextAnalysisData `json:"context,omitempty"`
-	ByModel   []CostModelStat      `json:"by_model"`
-	ByProject []CostProjectStat    `json:"by_project"`
-	BySession []CostSessionStat    `json:"by_session"`
-	Insights  []string             `json:"insights"`
+	Provider     string                `json:"provider"`
+	TimeRange    TimeRangeInfo         `json:"time_range"`
+	Totals       TokenUsageBreakdown   `json:"totals"`
+	Context      *ContextAnalysisData  `json:"context,omitempty"`
+	ByModel      []CostModelStat       `json:"by_model"`
+	ByProject    []CostProjectStat     `json:"by_project"`
+	BySession    []CostSessionStat     `json:"by_session"`
+	Capabilities *ProviderCapabilities `json:"provider_capabilities,omitempty"`
+	Insights     []string              `json:"insights"`
 }
 
 type cliCommandReport struct {
@@ -601,7 +602,11 @@ func topSuspectedFailureReason(items []FailureReasonStat) (FailureReasonStat, bo
 }
 
 func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
-	report := cliCostReport{Provider: data.Provider, TimeRange: data.TimeRange}
+	capabilities := providerCapabilitiesFor(data.Provider)
+	report := cliCostReport{Provider: data.Provider, TimeRange: data.TimeRange, Capabilities: &capabilities}
+	if capabilities.CacheNote != "" {
+		report.Insights = append(report.Insights, "缓存口径: "+capabilities.CacheNote+"。")
+	}
 	// CostAnalysis 缺位、或完全没有任何可记账用量时，退回 ModelUsage 视图（至少给出请求数）。
 	// Qoder 的 token 恒 0 但有 credits 与上下文峰值，不能落到这条退回路径上丢数据。
 	if data.CostAnalysis == nil ||

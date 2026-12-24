@@ -71,7 +71,14 @@ type dshToolCall struct {
 	Arguments string `json:"arguments"`
 }
 
+type dshToolError struct {
+	Name    string `json:"name"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 type dshToolResult struct {
+	Error   dshToolError `json:"error"`
 	Message struct {
 		ToolCallID string       `json:"toolCallId"`
 		Content    []dshContent `json:"content"`
@@ -241,7 +248,58 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, raw json.RawMes
 		IsError:    result.Message.IsError,
 		Content:    content,
 	}
-	recordPiToolResult(agg, state, msg, timestamp)
+	text := piMessageText(msg)
+	classification := toolFailureClassification{}
+	if result.Error.Name != "" || result.Error.Code != "" {
+		classification = classifyDSHToolError(pending.Tool, result.Error, text)
+		text = firstNonEmpty(text, result.Error.Message, result.Error.Code, result.Error.Name)
+	} else if msg.IsError {
+		classification = classifyToolResult(pending.Tool, AssistantContent{
+			Type:    "tool_result",
+			IsError: true,
+			Content: json.RawMessage(strconv.Quote(text)),
+		})
+		classification.Basis = "is_error"
+	} else if text != "" {
+		classification = classifyToolResult(pending.Tool, AssistantContent{
+			Type:    "tool_result",
+			Content: json.RawMessage(strconv.Quote(text)),
+		})
+	}
+	recordCodexToolResult(agg, pending, classification, previewString(text, 240), timestamp, 0)
+	delete(state.PendingTools, result.Message.ToolCallID)
+}
+
+func classifyDSHToolError(tool string, dshErr dshToolError, text string) toolFailureClassification {
+	lower := strings.ToLower(text)
+	if category, reason, ok := classifyDetailedFailure(tool, lower); ok {
+		return newFailureClassification("", category, reason)
+	}
+	code := strings.ToLower(strings.TrimSpace(dshErr.Code))
+	name := strings.ToLower(strings.TrimSpace(dshErr.Name))
+	if code == "" {
+		code = name
+	}
+	switch {
+	case code == "":
+		return newFailureClassification("explicit_error", failureCategoryForTool(tool), "explicit_error")
+	case strings.HasPrefix(code, "web_") || strings.HasPrefix(name, "weberror"):
+		return newFailureClassification("api_failure", "web", code)
+	case strings.Contains(code, "timeout") || strings.Contains(name, "timeout"):
+		return newFailureClassification("timeout", "timeout", "timeout")
+	case strings.Contains(code, "abort") || strings.Contains(name, "abort"):
+		return newFailureClassification("explicit_error", failureCategoryForTool(tool), "aborted")
+	case strings.HasPrefix(code, "fs_") || strings.HasPrefix(name, "fserror"):
+		category := "file"
+		if strings.Contains(code, "edit") || strings.Contains(code, "patch") {
+			category = "edit"
+		}
+		return newFailureClassification("tool_error", category, code)
+	case canonicalToolName(tool) == "Bash":
+		return newFailureClassification("command_failed", "bash", code)
+	default:
+		return newFailureClassification("tool_error", failureCategoryForTool(tool), code)
+	}
 }
 
 func recordDSHSessionTitle(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {

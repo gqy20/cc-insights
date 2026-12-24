@@ -214,10 +214,18 @@ function App() {
         <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">成本</h2>
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="xl:col-span-2">
-            <CostAnalysisChart data={dashboard.data?.cost_analysis} loading={dashboard.isLoading} />
+            <CostAnalysisChart
+              data={dashboard.data?.cost_analysis}
+              loading={dashboard.isLoading}
+              capabilities={dashboard.data?.provider_capabilities}
+            />
           </div>
           <div className="xl:col-span-2">
-            <CacheDimensionChart data={dashboard.data?.cost_analysis} loading={dashboard.isLoading} />
+            <CacheDimensionChart
+              data={dashboard.data?.cost_analysis}
+              loading={dashboard.isLoading}
+              capabilities={dashboard.data?.provider_capabilities}
+            />
           </div>
           <ContextStatsChart data={dashboard.data?.cost_analysis?.context} loading={dashboard.isLoading} />
         </section>

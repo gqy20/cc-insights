@@ -344,9 +344,15 @@ from part where json_extract(data, '$.type') = 'tool'`)
 		resultTs := callTs.Add(time.Duration(durationMs) * time.Millisecond)
 		switch part.State.Status {
 		case "completed":
+			// 新版把非零退出码的 Bash 仍标成 completed（tool_usage.exit_code 非 0），
+			// 需按结构化 exit_code 记为确认失败，否则命令失败率被低估。
+			classification := toolFailureClassification{}
+			if usage.ErrorType != "" || (usage.ExitCode.Valid && usage.ExitCode.Int64 != 0) {
+				classification = classifyZCodeToolError(call.Tool, firstNonEmpty(part.State.Error, part.State.Output), usage)
+			}
 			preview := previewString(part.State.Output, 240)
 			for _, target := range targets {
-				addToolResultLocked(target, call, toolFailureClassification{}, preview, resultTs, durationMs, len(part.State.Output))
+				addToolResultLocked(target, call, classification, preview, resultTs, durationMs, len(part.State.Output))
 			}
 		case "error":
 			// status=error 是结构化失败信号（Basis=field），细分原因见 classifyZCodeToolError。

@@ -22,6 +22,7 @@ type cliCommandCompareReport struct {
 	MinSampleCalls   int                     `json:"min_sample_calls"`
 	TotalStrata      int                     `json:"total_strata"`
 	Strata           []cliCommandStratum     `json:"strata"`
+	Capabilities     []ProviderCapabilities  `json:"provider_capabilities,omitempty"`
 	Insights         []string                `json:"insights"`
 }
 
@@ -144,6 +145,7 @@ func buildCommandCompareReport(tf TimeFilter, preset string, sources []providerC
 		Filter:           filter,
 		MinSampleCalls:   minCommandStratumCalls,
 		Strata:           collectCommandStrata(tf, sources, filter),
+		Capabilities:     providerCapabilitiesList(included),
 	}
 	report.TotalStrata = len(report.Strata)
 	report.Insights = buildCommandCompareInsights(report)
@@ -267,54 +269,6 @@ func providerRank(provider string) int {
 	return len(allMergeProviderList)
 }
 
-// canonicalCommandModel 归一跨渠道模型名：pi/opencode 常带 provider/ 前缀，
-// 取最后一段模型名，使 anthropic/claude-sonnet-4-5 与 claude-sonnet-4-5 同一行。
-func canonicalCommandModel(model string) string {
-	m := strings.TrimSpace(model)
-	if m == "" {
-		return "unknown"
-	}
-	if i := strings.LastIndex(m, "/"); i >= 0 && i < len(m)-1 {
-		m = strings.TrimSpace(m[i+1:])
-	}
-	if m == "" {
-		return "unknown"
-	}
-	return m
-}
-
-// canonicalProjectPath 归一项目路径：统一分隔符、压缩重复斜杠、
-// 转换 WSL /mnt/<drive>/ 为盘符路径；Windows 盘符路径统一大小写。
-func canonicalProjectPath(raw string) string {
-	p := strings.TrimSpace(raw)
-	if p == "" {
-		return "Unknown"
-	}
-	p = strings.ReplaceAll(p, "\\", "/")
-	for strings.Contains(p, "//") {
-		p = strings.ReplaceAll(p, "//", "/")
-	}
-	if len(p) > 6 && strings.EqualFold(p[:5], "/mnt/") && isASCIIAlpha(p[5]) && p[6] == '/' {
-		p = strings.ToUpper(p[5:6]) + ":" + p[6:]
-	}
-	if len(p) >= 2 && isASCIIAlpha(p[0]) && p[1] == ':' {
-		p = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
-		p = strings.TrimRight(p, "/")
-		if strings.HasSuffix(p, ":") {
-			p += "/"
-		}
-		return p
-	}
-	if len(p) > 1 {
-		p = strings.TrimRight(p, "/")
-	}
-	return p
-}
-
-func isASCIIAlpha(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-}
-
 // wilsonFailureRateCI 计算失败率的 Wilson 95% 置信区间（返回百分数 0-100）。
 func wilsonFailureRateCI(failures, calls int) (float64, float64) {
 	if calls <= 0 {
@@ -371,6 +325,27 @@ func buildCommandCompareInsights(report *cliCommandCompareReport) []string {
 	}
 	if lowCount > 0 && top != nil {
 		insights = append(insights, fmt.Sprintf("%d 个分层调用数低于 %d（low_sample），未参与最高失败率结论。", lowCount, report.MinSampleCalls))
+	}
+	// 信号覆盖核验提示：调用很多但确认失败为 0 的渠道，可能是真实无失败，也可能是失败信号未解析。
+	type providerCoverage struct {
+		calls, failures int
+	}
+	coverage := map[string]*providerCoverage{}
+	for i := range report.Strata {
+		row := &report.Strata[i]
+		cov := coverage[row.Provider]
+		if cov == nil {
+			cov = &providerCoverage{}
+			coverage[row.Provider] = cov
+		}
+		cov.calls += row.CallCount
+		cov.failures += row.FailureCount
+	}
+	for _, provider := range report.Providers {
+		cov := coverage[provider]
+		if cov != nil && cov.calls >= 100 && cov.failures == 0 {
+			insights = append(insights, fmt.Sprintf("口径待核验: %s 渠道 %d 次命令调用确认失败为 0，请核对该渠道结构化失败信号是否覆盖完整。", provider, cov.calls))
+		}
 	}
 	return insights
 }

@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { CostAnalysisData } from '@/api/types'
+import type { CostAnalysisData, ProviderCapabilities } from '@/api/types'
 import { ChartCard, ChartEmpty } from './ChartCard'
 
 type Dimension = 'model' | 'project' | 'session'
@@ -48,9 +48,11 @@ function shortName(name: string): string {
 function DimensionTooltip({
   active,
   payload,
+  cacheWriteAvailable,
 }: {
   active?: boolean
   payload?: Array<{ payload: Row }>
+  cacheWriteAvailable: boolean
 }) {
   if (!active || !payload?.length) return null
   const row = payload[0].payload
@@ -59,7 +61,7 @@ function DimensionTooltip({
       <div className="mb-1 font-medium">{row.name}</div>
       {row.secondary && <div className="text-muted-foreground">{row.secondary}</div>}
       <div>缓存读 {compact(row.read)}</div>
-      <div>缓存写 {compact(row.write)}</div>
+      <div>缓存写 {cacheWriteAvailable ? compact(row.write) : '—'}</div>
       <div>缓存读占比 {row.ratio.toFixed(1)}%</div>
     </div>
   )
@@ -69,11 +71,14 @@ function DimensionTooltip({
 export function CacheDimensionChart({
   data,
   loading,
+  capabilities,
 }: {
   data?: CostAnalysisData
   loading?: boolean
+  capabilities?: ProviderCapabilities
 }) {
   const [dimension, setDimension] = useState<Dimension>('project')
+  const cacheWriteAvailable = capabilities?.cache_write !== false
 
   const rows: Row[] = (() => {
     if (!data) return []
@@ -115,13 +120,18 @@ export function CacheDimensionChart({
   return (
     <ChartCard
       title="缓存分布"
-      description={`按${dimensionLabel}拆解缓存读/写 token 与读取占比，定位缓存复用差异。`}
+      description={`按${dimensionLabel}拆解缓存读${cacheWriteAvailable ? '/写' : ''} token 与读取占比，定位缓存复用差异。`}
+      coverage={cacheWriteAvailable ? undefined : '缓存写 —'}
+      coverageTone="warning"
       insight={
         has ? (
           <>
-            缓存读 {compact(totalRead)} / 写 {compact(totalWrite)}；缓存读 Top {dimensionLabel}{' '}
+            缓存读 {compact(totalRead)} / 写 {cacheWriteAvailable ? compact(totalWrite) : '—'}；缓存读 Top {dimensionLabel}{' '}
             <strong className="font-mono">{shortName(top.name)}</strong>，占比{' '}
             <strong>{top.ratio.toFixed(1)}%</strong>。
+            {!cacheWriteAvailable && capabilities?.cache_note && (
+              <span className="text-muted-foreground">（{capabilities.cache_note}）</span>
+            )}
           </>
         ) : loading ? (
           '加载中…'
@@ -173,16 +183,21 @@ export function CacheDimensionChart({
               tickLine={false}
               axisLine={false}
             />
-            <Tooltip content={<DimensionTooltip />} cursor={{ fill: 'rgb(var(--accent) / 0.3)' }} />
+            <Tooltip
+              content={<DimensionTooltip cacheWriteAvailable={cacheWriteAvailable} />}
+              cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
+            />
             <Legend wrapperStyle={{ fontSize: 11 }} />
             <Bar dataKey="read" name="缓存读" stackId="cache" fill={CACHE_COLORS.read} />
-            <Bar
-              dataKey="write"
-              name="缓存写"
-              stackId="cache"
-              fill={CACHE_COLORS.write}
-              radius={[0, 4, 4, 0]}
-            />
+            {cacheWriteAvailable && (
+              <Bar
+                dataKey="write"
+                name="缓存写"
+                stackId="cache"
+                fill={CACHE_COLORS.write}
+                radius={[0, 4, 4, 0]}
+              />
+            )}
           </BarChart>
         </ResponsiveContainer>
       ) : (

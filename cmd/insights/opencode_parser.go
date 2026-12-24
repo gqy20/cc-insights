@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -446,11 +447,14 @@ type openCodePartUsage struct {
 	Tool      string `json:"tool"`
 	CallID    string `json:"callID"`
 	State     struct {
-		Status string          `json:"status"`
-		Input  json.RawMessage `json:"input"`
-		Output string          `json:"output"`
-		Error  string          `json:"error"`
-		Time   struct {
+		Status   string          `json:"status"`
+		Input    json.RawMessage `json:"input"`
+		Output   string          `json:"output"`
+		Error    string          `json:"error"`
+		Metadata struct {
+			Exit *int `json:"exit"`
+		} `json:"metadata"`
+		Time struct {
 			Start int64 `json:"start"`
 			End   int64 `json:"end"`
 		} `json:"time"`
@@ -524,6 +528,10 @@ func recordOpenCodeToolPart(agg *ProjectAggregate, idx *openCodeIndex, p *openCo
 			Content: json.RawMessage(strconv.Quote(text)),
 		})
 		classification.Basis = "status"
+	} else if tool == "Bash" && p.State.Metadata.Exit != nil && *p.State.Metadata.Exit != 0 {
+		// opencode 的非零退出码可能仍是 status=completed，退出码在 state.metadata.exit。
+		classification = newFailureClassification("command_failed", "bash", fmt.Sprintf("exit_code_%d", *p.State.Metadata.Exit))
+		classification.Basis = "metadata_exit"
 	} else if text != "" {
 		classification = classifyToolResult(tool, AssistantContent{
 			Type:    "tool_result",

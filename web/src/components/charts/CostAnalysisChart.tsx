@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { CostAnalysisData, CostByModel } from '@/api/types'
+import type { CostAnalysisData, CostByModel, ProviderCapabilities } from '@/api/types'
 import { modelLabel } from '@/lib/utils'
 import { ChartCard, ChartEmpty } from './ChartCard'
 
@@ -47,11 +47,14 @@ type Metric = 'cost' | 'tokens'
 export function CostAnalysisChart({
   data,
   loading,
+  capabilities,
 }: {
   data?: CostAnalysisData
   loading?: boolean
+  capabilities?: ProviderCapabilities
 }) {
   const [metric, setMetric] = useState<Metric>('cost')
+  const cacheWriteAvailable = capabilities?.cache_write !== false
 
   // 轴标签用真实模型名（Qoder 的 model 只是内部别名）。
   const rows = (data?.by_model ?? []).slice().map((x) => ({ ...x, label: modelLabel(x.model, x.model_name) }))
@@ -89,15 +92,21 @@ export function CostAnalysisChart({
   return (
     <ChartCard
       title="Token 成本"
-      description={`按模型拆解 Token 消耗与${currency === 'USD' ? '美元' : '人民币'}成本（输入/输出/缓存读/缓存写），定位成本主力。`}
+      description={`按模型拆解 Token 消耗与${currency === 'USD' ? '美元' : '人民币'}成本（输入/输出/缓存读${cacheWriteAvailable ? '/缓存写' : ''}），定位成本主力。`}
+      coverage={cacheWriteAvailable ? undefined : '缓存写 —'}
+      coverageTone="warning"
       insight={
         has ? (
           <>
             共 <strong>{compact(totalTokens)}</strong> Token、成本{' '}
             <strong>{formatMoney(totalCost, currency)}</strong>（输入 {formatMoney(breakdown.input, currency)} / 输出{' '}
-            {formatMoney(breakdown.output, currency)} / 缓存读 {formatMoney(breakdown.cacheRead, currency)}），
+            {formatMoney(breakdown.output, currency)} / 缓存读 {formatMoney(breakdown.cacheRead, currency)}
+            {cacheWriteAvailable ? ` / 缓存写 ${formatMoney(breakdown.cacheCreation, currency)}` : ' / 缓存写 —'}），
             缓存读占比 <strong>{cacheReadRatio.toFixed(1)}%</strong>，主力{' '}
             <strong className="font-mono">{top.label}</strong>。
+            {!cacheWriteAvailable && capabilities?.cache_note && (
+              <span className="text-muted-foreground">（{capabilities.cache_note}）</span>
+            )}
           </>
         ) : loading ? (
           '加载中…'
@@ -158,14 +167,18 @@ export function CostAnalysisChart({
                 <Bar dataKey={inputCostKey} name="输入" stackId="m" fill={COST_COLORS.input} />
                 <Bar dataKey={outputCostKey} name="输出" stackId="m" fill={COST_COLORS.output} />
                 <Bar dataKey={cacheReadCostKey} name="缓存读" stackId="m" fill={COST_COLORS.cacheRead} />
-                <Bar dataKey={cacheCreationCostKey} name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                {cacheWriteAvailable && (
+                  <Bar dataKey={cacheCreationCostKey} name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                )}
               </>
             ) : (
               <>
                 <Bar dataKey="input_tokens" name="输入" stackId="m" fill={COST_COLORS.input} />
                 <Bar dataKey="output_tokens" name="输出" stackId="m" fill={COST_COLORS.output} />
                 <Bar dataKey="cache_read_input_tokens" name="缓存读" stackId="m" fill={COST_COLORS.cacheRead} />
-                <Bar dataKey="cache_creation_input_tokens" name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                {cacheWriteAvailable && (
+                  <Bar dataKey="cache_creation_input_tokens" name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                )}
               </>
             )}
           </BarChart>

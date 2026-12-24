@@ -56,6 +56,7 @@ type DashboardData struct {
 	FileAnalysis     *FileAnalysisData       `json:"file_analysis,omitempty"`
 	TaskPlanAnalysis *TaskPlanAnalysisData   `json:"task_plan_analysis,omitempty"`
 	ToolPerformance  *ToolPerformanceData    `json:"tool_performance,omitempty"`
+	Capabilities     *ProviderCapabilities   `json:"provider_capabilities,omitempty"`
 	Coverage         map[string]CoverageInfo `json:"coverage,omitempty"`
 	RuntimeCache     *CacheFile              `json:"-"`
 }
@@ -249,6 +250,9 @@ func buildDataFromCache(cache *CacheFile, tf TimeFilter, preset string) (*Dashbo
 		ToolPerformance:  toolPerformance,
 		RuntimeCache:     cache,
 	}
+	provider := firstNonEmpty(data.Provider, string(resolveProvider(cfg.Provider, cfg.DataDir)))
+	capabilities := providerCapabilitiesFor(provider)
+	data.Capabilities = &capabilities
 	Debug("缓存数据组装完成",
 		"preset", preset,
 		"query_duration", queryDuration.Round(time.Millisecond),
@@ -340,6 +344,8 @@ func buildDataFromParsing(tf TimeFilter, preset string) (*DashboardData, error) 
 		TaskPlanAnalysis: aggregate.TaskPlanAnalysis,
 		ToolPerformance:  aggregate.ToolPerformance,
 	}
+	capabilities := providerCapabilitiesFor(data.Provider)
+	data.Capabilities = &capabilities
 	decorateQoderModels(data)
 	return data, nil
 }

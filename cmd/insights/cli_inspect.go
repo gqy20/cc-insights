@@ -79,7 +79,7 @@ func buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInsp
 func matchFailureSample(sample ToolFailureSample, filter cliInspectFailureFilter) bool {
 	return matchEqual(filter.Reason, sample.Reason) &&
 		matchEqual(filter.Category, sample.Category) &&
-		matchEqual(filter.Tool, sample.Tool) &&
+		matchToolFilter(filter.Tool, sample.Tool) &&
 		matchEqual(filter.Model, sample.Model) &&
 		matchContains(filter.Project, sample.Project) &&
 		matchEqual(filter.Session, sample.SessionID)

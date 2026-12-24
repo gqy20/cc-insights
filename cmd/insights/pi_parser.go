@@ -284,6 +284,9 @@ func recordPiToolCall(agg *ProjectAggregate, state *piState, content *piContent,
 		addSessionToolCallLocked(target, call)
 		recordStructuredToolInputLocked(target, &call)
 	}
+	// recordStructuredToolInputLocked 会把 CommandName/ChainCommands 写回 call；
+	// pending 必须同步，否则工具结果无法归因到命令/文件统计。
+	pending.pendingToolCall = call
 }
 
 func recordPiToolResult(agg *ProjectAggregate, state *piState, msg *piMessage, timestamp time.Time) {
@@ -324,9 +327,10 @@ func finalizePiPendings(agg *ProjectAggregate, state *piState) {
 
 // agentToolName 把 pi/opencode 工具名归一到 Claude 惯例，便于跨 provider 对比。
 func agentToolName(tool string) string {
-	switch tool {
-	case "bash":
+	if canonical := canonicalToolName(tool); canonical == "Bash" {
 		return "Bash"
+	}
+	switch tool {
 	case "read":
 		return "Read"
 	case "write":

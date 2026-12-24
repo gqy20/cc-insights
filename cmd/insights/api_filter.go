@@ -320,7 +320,7 @@ func dailyRuntimeCount(snapshot ProjectFileAggregate, filter AnalysisFilter) int
 	if filter.Model != "" && filter.Tool != "" {
 		total := 0
 		for _, item := range snapshot.ToolModelStats {
-			if matchContains(filter.Model, item.Model) && matchContains(filter.Tool, item.Tool) {
+			if matchContains(filter.Model, item.Model) && matchToolFilter(filter.Tool, item.Tool) {
 				total += item.CallCount
 			}
 		}
@@ -338,7 +338,7 @@ func dailyRuntimeCount(snapshot ProjectFileAggregate, filter AnalysisFilter) int
 	if filter.Tool != "" {
 		total := 0
 		for _, item := range snapshot.ToolStats {
-			if matchContains(filter.Tool, item.Tool) {
+			if matchToolFilter(filter.Tool, item.Tool) {
 				total += item.CallCount
 			}
 		}
@@ -507,27 +507,27 @@ func filterTools(data *DashboardData, tool string) {
 		return
 	}
 	data.RuntimeTools = filterSlice(data.RuntimeTools, func(item RuntimeToolSignal) bool {
-		return matchContains(tool, item.Tool) || matchContains(tool, item.Server)
+		return matchToolFilter(tool, item.Tool) || matchContains(tool, item.Server)
 	})
 	if data.ToolAnalysis != nil {
 		data.ToolAnalysis.Tools = filterSlice(data.ToolAnalysis.Tools, func(item ToolStatItem) bool {
-			return matchContains(tool, item.Tool)
+			return matchToolFilter(tool, item.Tool)
 		})
 		data.ToolAnalysis.ByModel = filterSlice(data.ToolAnalysis.ByModel, func(item ToolModelStatItem) bool {
-			return matchContains(tool, item.Tool)
+			return matchToolFilter(tool, item.Tool)
 		})
 	}
 	if data.CommandAnalysis != nil {
 		data.CommandAnalysis.FileOperations = filterSlice(data.CommandAnalysis.FileOperations, func(item FileOperationStat) bool {
-			return matchContains(tool, item.Operation)
+			return matchToolFilter(tool, item.Operation)
 		})
 	}
 	if data.FailureAnalysis != nil {
 		data.FailureAnalysis.ByToolReason = filterSlice(data.FailureAnalysis.ByToolReason, func(item FailureToolReasonStat) bool {
-			return matchContains(tool, item.Tool)
+			return matchToolFilter(tool, item.Tool)
 		})
 		data.FailureAnalysis.Samples = filterSlice(data.FailureAnalysis.Samples, func(item ToolFailureSample) bool {
-			return matchContains(tool, item.Tool)
+			return matchToolFilter(tool, item.Tool)
 		})
 	}
 }
@@ -540,7 +540,7 @@ func filterFailures(data *DashboardData, filter AnalysisFilter) {
 		return matchEqual(filter.Category, item.Category) && matchEqual(filter.Reason, item.Reason)
 	})
 	data.FailureAnalysis.ByToolReason = filterSlice(data.FailureAnalysis.ByToolReason, func(item FailureToolReasonStat) bool {
-		return matchEqual(filter.Category, item.Category) && matchEqual(filter.Reason, item.Reason) && matchContains(filter.Tool, item.Tool)
+		return matchEqual(filter.Category, item.Category) && matchEqual(filter.Reason, item.Reason) && matchToolFilter(filter.Tool, item.Tool)
 	})
 	data.FailureAnalysis.ByModelReason = filterSlice(data.FailureAnalysis.ByModelReason, func(item FailureModelReasonStat) bool {
 		return matchEqual(filter.Category, item.Category) && matchEqual(filter.Reason, item.Reason) && matchContains(filter.Model, item.Model)
@@ -623,11 +623,11 @@ func filterPerformance(data *DashboardData, filter AnalysisFilter) {
 		return
 	}
 	data.ToolPerformance.ByCategory = filterSlice(data.ToolPerformance.ByCategory, func(item ToolPerfCategoryItem) bool {
-		return matchContains(filter.Tool, item.BaseTool) &&
+		return matchToolFilter(filter.Tool, item.BaseTool) &&
 			matchContains(filter.Category, item.Category)
 	})
 	data.ToolPerformance.SlowestCalls = filterSlice(data.ToolPerformance.SlowestCalls, func(item ToolSlowCallItem) bool {
-		return matchContains(filter.Tool, item.Tool) &&
+		return matchToolFilter(filter.Tool, item.Tool) &&
 			matchContains(filter.Category, item.Category) &&
 			matchContains(filter.Project, item.Project) &&
 			matchEqual(filter.Session, item.SessionID) &&
@@ -652,7 +652,7 @@ func filterSkills(data *DashboardData, filter AnalysisFilter) {
 	}
 	if filter.Tool != "" {
 		data.SkillAnalysis.SessionAssociatedTools = filterSlice(data.SkillAnalysis.SessionAssociatedTools, func(item SkillSessionToolStat) bool {
-			return matchContains(filter.Tool, item.Tool)
+			return matchToolFilter(filter.Tool, item.Tool)
 		})
 	}
 }
@@ -717,7 +717,7 @@ func filterRuntimeToolsForPrecision(items []RuntimeToolSignal, filter AnalysisFi
 		return nil
 	}
 	return filterSlice(items, func(item RuntimeToolSignal) bool {
-		return matchContains(filter.Tool, item.Tool) || matchContains(filter.Tool, item.Server)
+		return matchToolFilter(filter.Tool, item.Tool) || matchContains(filter.Tool, item.Server)
 	})
 }
 

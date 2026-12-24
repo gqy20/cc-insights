@@ -57,6 +57,8 @@ func buildRecommendationDashboardDataWithCache(cache *CacheFile, tf TimeFilter, 
 		TaskPlanAnalysis: cloneTaskPlanAnalysis(cached.TaskPlanAnalysis),
 		RuntimeCache:     cache,
 	}
+	capabilities := providerCapabilitiesFor(data.Provider)
+	data.Capabilities = &capabilities
 	decorateQoderModels(data)
 	return data, "cache", nil
 }
@@ -232,7 +234,7 @@ func matchesDiagnosticSample(finding diagnosticFinding, sample ToolFailureSample
 	project := evidenceValue(finding, "项目")
 	switch finding.Category {
 	case "failure":
-		if tool != "" && !strings.EqualFold(tool, sample.Tool) {
+		if tool != "" && !matchToolFilter(tool, sample.Tool) {
 			return false
 		}
 		if reasonCategory != "" && !strings.EqualFold(reasonCategory, sample.Category) {
@@ -243,9 +245,9 @@ func matchesDiagnosticSample(finding diagnosticFinding, sample ToolFailureSample
 		}
 		return true
 	case "command":
-		return strings.EqualFold(sample.Tool, "Bash")
+		return canonicalToolName(sample.Tool) == "Bash"
 	case "performance", "workflow", "context":
-		if tool != "" && !strings.EqualFold(tool, sample.Tool) {
+		if tool != "" && !matchToolFilter(tool, sample.Tool) {
 			return false
 		}
 		if session != "" && session != "unknown" {

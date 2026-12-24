@@ -999,7 +999,7 @@ func classifyDetailedFailure(tool string, lower string) (string, string, bool) {
 	}
 
 	switch {
-	case tool == "Bash":
+	case canonicalToolName(tool) == "Bash":
 		return classifyBashFailure(lower)
 	case tool == "TaskOutput":
 		return classifyTaskOutputFailure(lower)
@@ -1142,7 +1142,7 @@ func classifyWebFailure(lower string) (string, string, bool) {
 
 func failureCategoryForTool(tool string) string {
 	switch {
-	case tool == "Bash":
+	case canonicalToolName(tool) == "Bash":
 		return "bash"
 	case tool == "Edit" || tool == "MultiEdit":
 		return "edit"

@@ -54,6 +54,8 @@ export function CommandComparePanel() {
   }, [rows, family, onlyComparable])
   const limited = visible.slice(0, MAX_ROWS)
   const minSample = q.data?.min_sample_calls ?? 20
+  const capabilities = q.data?.provider_capabilities ?? []
+  const capabilityByProvider = new Map(capabilities.map((c) => [c.provider, c]))
 
   return (
     <Card>
@@ -66,11 +68,19 @@ export function CommandComparePanel() {
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {(q.data?.providers ?? []).map((provider) => (
-              <Badge key={provider} variant="secondary" className="font-mono">
-                {providerLabel(provider)}
-              </Badge>
-            ))}
+            {(q.data?.providers ?? []).map((provider) => {
+              const cap = capabilityByProvider.get(provider)
+              return (
+                <Badge
+                  key={provider}
+                  variant="secondary"
+                  className="font-mono"
+                  title={cap ? `确认失败信号: ${cap.confirmed_failure_signal}${cap.failure_note ? `；${cap.failure_note}` : ''}${cap.cache_note ? `；${cap.cache_note}` : ''}` : undefined}
+                >
+                  {providerLabel(provider)}
+                </Badge>
+              )
+            })}
           </div>
         </div>
       </CardHeader>
@@ -202,6 +212,21 @@ export function CommandComparePanel() {
               <li key={i}>· {line}</li>
             ))}
           </ul>
+        )}
+
+        {capabilities.length > 0 && (
+          <details className="mt-3 text-xs text-muted-foreground">
+            <summary className="cursor-pointer select-none">已纳入渠道的统计口径</summary>
+            <ul className="mt-2 space-y-1">
+              {capabilities.map((cap) => (
+                <li key={cap.provider}>
+                  · {providerLabel(cap.provider)}：确认失败信号 = <span className="font-mono">{cap.confirmed_failure_signal}</span>
+                  {cap.failure_note ? `；${cap.failure_note}` : ''}
+                  {cap.cache_note ? `；${cap.cache_note}` : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </CardContent>
     </Card>

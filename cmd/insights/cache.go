@@ -33,7 +33,9 @@ import (
 // 4.29 Claude cache_creation 5m/1h 分档与差异化计价。
 // 4.30 多 provider 新版格式补全；无 is_error 的工具输出文本命中降级为 suspect_* 疑似失败。
 // 4.31 Codex 新版 event_msg/item_completed 结构化命令/MCP/文件结果接入。
-const CacheVersion = "4.31"
+// 4.32 命令失败信号补齐：pi/DSH pending 命令归因回写、zcode/opencode 非零退出码计入确认失败、DSH pwsh 归一为 Bash。
+// 4.33 DSH tool/result 顶层 error.name/code 计入确认失败。
+const CacheVersion = "4.33"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

@@ -383,10 +383,21 @@ export interface RuntimeToolSignal {
   [key: string]: unknown
 }
 
+export interface ProviderCapabilities {
+  provider: string
+  label: string
+  confirmed_failure_signal: string
+  failure_note?: string
+  cache_read: boolean
+  cache_write: boolean
+  cache_note?: string
+}
+
 export interface DashboardData {
   timestamp?: string
   provider?: 'claude' | 'codex' | 'opencode' | 'pi' | 'zcode' | 'qoder' | 'dsh' | 'all' | string
   time_range?: TimeRange
+  provider_capabilities?: ProviderCapabilities
   daily_trend: DailyTrend
   commands?: CommandStat[]
   project_stats?: ProjectStatsData
@@ -454,6 +465,7 @@ export interface CommandCompareReport {
   min_sample_calls: number
   total_strata: number
   strata: CommandCompareStratum[]
+  provider_capabilities?: ProviderCapabilities[]
   insights: string[]
 }
 
