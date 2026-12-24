@@ -700,7 +700,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		dates = append(dates, d)
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
-	header := padDisplay("日期", 11) + padDisplay("渠道→ 合计", 18)
+	header := padDisplay("日期", 11) + padDisplay("渠道→ 合计", 17)
 	for _, p := range names {
 		header += fmt.Sprintf("%12s", p)
 	}

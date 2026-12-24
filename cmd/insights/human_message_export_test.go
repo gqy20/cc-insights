@@ -144,6 +144,38 @@ func TestHumanDailyTableSubagentSplit(t *testing.T) {
 	}
 }
 
+func TestCollectSqliteHumanMessages(t *testing.T) {
+	msgs, err := collectSqliteHumanMessages(writeSqliteExportFixture(t), TimeFilter{}, ProviderZcode, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		texts = append(texts, m.Text)
+	}
+	if len(msgs) != 2 || texts[0] != "看一下项目" || texts[1] != "继续" {
+		t.Fatalf("got %d: %v", len(msgs), texts)
+	}
+	if msgs[1].Project != "E:\\proj" || msgs[1].Context != "好的" || msgs[1].Kind != "continue" {
+		t.Fatalf("second = %+v", msgs[1])
+	}
+}
+
+func TestHumanDailyTableAlignment(t *testing.T) {
+	var buf strings.Builder
+	printHumanDailyTable(&buf, buildHumanDailyTable([]humanMessage{
+		{Time: "2026-07-03T10:00:00Z", Provider: "codex", Text: "x"},
+	}))
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	// 表头/数据/合计列结构相同，显示宽度应一致
+	w := displayWidth(lines[0])
+	for _, ln := range lines[1:] {
+		if displayWidth(ln) != w {
+			t.Fatalf("列宽不齐: %q width %d, want %d", ln, displayWidth(ln), w)
+		}
+	}
+}
+
 func TestRedactHomeWindowsVariants(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("仅 Windows 生效")
