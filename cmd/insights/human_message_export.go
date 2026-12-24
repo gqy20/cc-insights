@@ -361,32 +361,42 @@ func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderCodex), tf
 		c.startSession("", filepath.Base(path))
-		forEachJSONLLine(path, func(line []byte) {
+		rc, err := openCodexRollout(path)
+		if err != nil {
+			return
+		}
+		defer rc.Close()
+		scanner := newJSONLScanner(rc)
+		for scanner.Scan() {
 			var record struct {
 				Timestamp string          `json:"timestamp"`
 				Type      string          `json:"type"`
 				Payload   json.RawMessage `json:"payload"`
 			}
-			if json.Unmarshal(line, &record) != nil {
-				return
+			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+				continue
 			}
 			if record.Type == "session_meta" {
 				var meta struct {
-					ID  string `json:"id"`
-					Cwd string `json:"cwd"`
+					ID             string `json:"id"`
+					Cwd            string `json:"cwd"`
+					ForkedFromID   string `json:"forked_from_id"`
+					AttachedThread bool   `json:"attached_thread"`
 				}
 				if json.Unmarshal(record.Payload, &meta) == nil {
 					c.project, c.session = meta.Cwd, meta.ID
-					c.setSubagent(agentThreads[meta.ID])
+					// fork 出来的线程与附着在应用线程上的 rollout 都是派生会话，
+					// 与模型自建线程（agent_created_thread）一并标记为子智能体来源。
+					c.setSubagent(agentThreads[meta.ID] || meta.ForkedFromID != "" || meta.AttachedThread)
 				}
-				return
+				continue
 			}
 			if record.Type != "response_item" {
-				return
+				continue
 			}
 			var item codexExportItem
 			if json.Unmarshal(record.Payload, &item) != nil || item.Type != "message" {
-				return
+				continue
 			}
 			ts, _ := parseProjectRecordTimestamp(record.Timestamp)
 			switch item.Role {
@@ -395,10 +405,36 @@ func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 			case "user":
 				c.user(ts, humanTextParts(item.Content))
 			}
-		})
+		}
 	})
 }
 
+// openCodexRollout 打开 rollout：.jsonl.zst 是单帧 zstd 整文件压缩，透明解压。
+func openCodexRollout(path string) (io.ReadCloser, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasSuffix(path, ".zst") {
+		dec, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1))
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+		return readCloserFunc{ReadCloser: dec.IOReadCloser(), close: func() { dec.Close(); f.Close() }}, nil
+	}
+	return f, nil
+}
+
+type readCloserFunc struct {
+	io.ReadCloser
+	close func()
+}
+
+func (r readCloserFunc) Close() error {
+	r.close()
+	return nil
+}
 func collectPiHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	files, err := listLogFileInfos(ProviderPi, dataDir)
 	if err != nil {

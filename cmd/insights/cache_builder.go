@@ -471,6 +471,10 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 	if provider == ProviderOpenCode {
 		ext = ".json"
 	}
+	if provider == ProviderCodex {
+		// 新版 Codex 会把关闭的 rollout 压成 .jsonl.zst 存档（单帧 zstd，内容同构）。
+		ext = ".jsonl.zst"
+	}
 	if provider == ProviderZcode {
 		ext = ".sqlite"
 	}
@@ -482,7 +486,7 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 		if err != nil {
 			return nil
 		}
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ext) {
+		if entry.IsDir() || !matchRolloutFile(provider, entry.Name(), ext) {
 			return nil
 		}
 		info, err := entry.Info()
@@ -530,6 +534,15 @@ func providerPathRelevant(provider Provider, relPath string) bool {
 	default:
 		return true
 	}
+}
+
+// matchRolloutFile 判断文件是否为本渠道的 rollout：
+// codex 同时收 .jsonl 与压缩存档 .jsonl.zst，其余渠道沿用单后缀。
+func matchRolloutFile(provider Provider, name, ext string) bool {
+	if provider == ProviderCodex {
+		return strings.HasSuffix(name, ".jsonl") || strings.HasSuffix(name, ".jsonl.zst")
+	}
+	return strings.HasSuffix(name, ext)
 }
 
 func logRootDir(provider Provider, dataDir string) string {
