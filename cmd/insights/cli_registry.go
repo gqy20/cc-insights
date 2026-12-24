@@ -203,6 +203,7 @@ var cmdRec = &Command{
 		fs.StringVar(&opts.Project, "project", "", "按项目路径片段过滤（配合 --prompts）")
 		fs.StringVar(&opts.Session, "session", "", "按 session_id 过滤（配合 --prompts）")
 		fs.StringVar(&opts.Export, "export", "", "配合 --prompts：把全部 provider 的人类消息导出为 JSONL（- 输出到 stdout）")
+		fs.BoolVar(&opts.Daily, "daily", false, "配合 --prompts：统计每天各 agent 工具的提示词数量（天×渠道表）")
 	},
 	Run: func(opts cliOptions) error {
 		tf, preset, err := timeFilterFromCLIOptions(opts)
@@ -210,11 +211,11 @@ var cmdRec = &Command{
 			return err
 		}
 		startedAt := time.Now()
-		if opts.Prompts && opts.Export != "" {
+		if opts.Prompts && (opts.Export != "" || opts.Daily) {
 			if !opts.TimeRangeExplicit {
-				tf = TimeFilter{} // 导出默认全量：数据集不该被默认 30d 截断
+				tf = TimeFilter{} // 导出/统计默认全量：数据集不该被默认 30d 截断
 			}
-			return exportHumanMessages(opts.Config, tf, opts.Export)
+			return exportHumanMessages(opts.Config, tf, opts)
 		}
 		prepareStartedAt := time.Now()
 		cache, err := prepareCLIDataForRecommendations()

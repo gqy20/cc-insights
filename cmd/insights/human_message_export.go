@@ -541,19 +541,116 @@ func dshText(parts []dshContent) string {
 	return sb.String()
 }
 
-// exportHumanMessages 是 rec --prompts --export 的入口：收集、写出，并打印各 provider 条数。
-func exportHumanMessages(config Config, tf TimeFilter, out string) error {
+// --- 每天×渠道 提示词数量（rec --prompts --daily）---
+
+type humanDailyRow struct {
+	Date     string
+	Provider string
+	Count    int
+}
+
+// buildHumanDailyTable 按本地日期聚合。
+func buildHumanDailyTable(msgs []humanMessage) []humanDailyRow {
+	m := map[string]int{}
+	for _, msg := range msgs {
+		if msg.Time == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, msg.Time)
+		if err != nil {
+			continue
+		}
+		m[t.Local().Format("2006-01-02")+"\x00"+msg.Provider]++
+	}
+	rows := make([]humanDailyRow, 0, len(m))
+	for k, n := range m {
+		parts := strings.SplitN(k, "\x00", 2)
+		rows = append(rows, humanDailyRow{Date: parts[0], Provider: parts[1], Count: n})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Date != rows[j].Date {
+			return rows[i].Date > rows[j].Date
+		}
+		return rows[i].Count > rows[j].Count
+	})
+	return rows
+}
+
+// printHumanDailyTable 输出 天×渠道 矩阵（列按总量排序）。
+func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "没有人类提示词记录。")
+		return
+	}
+	providers := map[string]int{}
+	total := 0
+	for _, r := range rows {
+		providers[r.Provider] += r.Count
+		total += r.Count
+	}
+	names := make([]string, 0, len(providers))
+	for p := range providers {
+		names = append(names, p)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if providers[names[i]] != providers[names[j]] {
+			return providers[names[i]] > providers[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	byDay := map[string]map[string]int{}
+	for _, r := range rows {
+		if byDay[r.Date] == nil {
+			byDay[r.Date] = map[string]int{}
+		}
+		byDay[r.Date][r.Provider] = r.Count
+	}
+	dates := make([]string, 0, len(byDay))
+	for d := range byDay {
+		dates = append(dates, d)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
+	header := "日期        " + fmt.Sprintf("%12s 合计", "渠道→")
+	for _, p := range names {
+		header += fmt.Sprintf("%10s", p)
+	}
+	fmt.Fprintln(w, header)
+	for _, d := range dates {
+		line := d + " "
+		dayTotal := 0
+		for _, p := range names {
+			dayTotal += byDay[d][p]
+		}
+		line += fmt.Sprintf("%17d", dayTotal)
+		for _, p := range names {
+			line += fmt.Sprintf("%10d", byDay[d][p])
+		}
+		fmt.Fprintln(w, line)
+	}
+	foot := "合计        " + fmt.Sprintf("%17d", total)
+	for _, p := range names {
+		foot += fmt.Sprintf("%10d", providers[p])
+	}
+	fmt.Fprintln(w, foot)
+}
+
+// exportHumanMessages 是 rec --prompts 的入口：--export 写 JSONL，--daily 打印 天×渠道 计数表。
+func exportHumanMessages(config Config, tf TimeFilter, opts cliOptions) error {
 	defer CloseLogger()
 	msgs, counts, err := collectHumanMessages(humanExportTargets(config), tf)
 	if err != nil {
 		return err
 	}
-	if err := writeHumanMessagesJSONL(msgs, out); err != nil {
-		return err
+	if opts.Export != "" {
+		if err := writeHumanMessagesJSONL(msgs, opts.Export); err != nil {
+			return err
+		}
+		if opts.Export != "-" {
+			Info("人类消息导出完成", "path", opts.Export, "total", len(msgs), "by_provider", fmt.Sprint(counts))
+		}
+		return nil
 	}
-	if out != "-" {
-		Info("人类消息导出完成", "path", out, "total", len(msgs), "by_provider", fmt.Sprint(counts))
-	}
+	printHumanDailyTable(os.Stdout, buildHumanDailyTable(msgs))
 	return nil
 }
 
