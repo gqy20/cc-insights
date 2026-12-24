@@ -1,0 +1,31 @@
+# 人类提示词过滤规则（rec --prompts / --export / --daily 共用）。
+# 复制到 ~/.cc-insights/prompts.yml 可整体覆盖内置规则。
+# 每条规则：
+#   name:   规则名（日志与 origin 字段可见）
+#   match:  Go 正则（RE2），对剥掉 system-reminder 后的正文全文匹配
+#   action: unwrap = 用 with（可含 $1 捕获组）替换正文，消息保留并标记 origin
+#           drop   = 整条剔除，不计入任何统计
+#   with:   unwrap 时的替换模板（$1..$9 引用捕获组）
+#   origin: unwrap 后消息的来源标记（默认 manual）
+rules:
+  - name: wechat-shell
+    match: '^这条消息来自 owner 本人，经微信小号转发[\s\S]*?指令原文[:：]?\s*([\s\S]+)$'
+    action: unwrap
+    with: "$1"
+    origin: wechat
+
+  - name: ppt-studio-replay
+    match: '^(仅使用|只用) ppt_studio'
+    action: drop
+
+  - name: course-fixture
+    match: '^(请阅读 candidates\.md|你是第一次听这份报告|课堂固定稿)'
+    action: drop
+
+  - name: ab-alignment
+    match: '^[AB]$'
+    action: drop
+
+  - name: skill-file-paste
+    match: '^--- name: '
+    action: drop

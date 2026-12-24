@@ -26,6 +26,7 @@ import (
 type humanMessage struct {
 	Time     string   `json:"time"`
 	Provider string   `json:"provider"`
+	Origin   string   `json:"origin,omitempty"`   // manual 之外还会出现 wechat 等规则标记
 	Subagent bool     `json:"subagent,omitempty"` // 消息发生在子智能体会话窗口里
 	Project  string   `json:"project"`
 	Session  string   `json:"session"`
@@ -102,6 +103,16 @@ func (c *humanCollector) user(ts time.Time, text string) {
 	if !human {
 		return
 	}
+	var origin string
+	var filterErr error
+	text, origin, human, filterErr = applyPromptFilters(text)
+	if filterErr != nil {
+		Warn("提示词过滤规则应用失败，本次不启用自定义规则", "error", filterErr.Error())
+		filterErr = nil
+	}
+	if !human {
+		return
+	}
 	trimmed := strings.TrimSpace(text)
 	kind := "followup"
 	switch {
@@ -118,7 +129,7 @@ func (c *humanCollector) user(ts time.Time, text string) {
 	context, _ := redactHumanText(tailRunes(strings.TrimSpace(c.lastAssistant), 600), c.home)
 	msg := humanMessage{
 		Time: ts.UTC().Format(time.RFC3339), Provider: c.provider, Project: redactHome(c.project, c.home),
-		Session: c.session, Kind: kind, Subagent: c.subagent, Text: text, Context: context, Redacted: redacted,
+		Session: c.session, Kind: kind, Subagent: c.subagent, Origin: origin, Text: text, Context: context, Redacted: redacted,
 	}
 	if normalized := strings.Join(strings.Fields(text), " "); normalized != "" {
 		msg.Repeated = c.seen[normalized]
