@@ -300,11 +300,35 @@ type codexExportItem struct {
 	Content []textPart `json:"content"`
 }
 
+// agentCreatedThreads 从 Codex Desktop 的线程目录库里找出模型自建的线程（子智能体）。
+// 没有该库（纯 CLI 环境）时返回空集。
+func agentCreatedThreads(dataDir string) map[string]bool {
+	out := map[string]bool{}
+	db, err := sql.Open("sqlite", sqliteReadOnlyURI(filepath.Join(dataDir, "sqlite", "codex.db")))
+	if err != nil {
+		return out
+	}
+	defer db.Close()
+	rows, err := db.Query(`select thread_id from local_thread_catalog where thread_source = 'agent_created_thread'`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	files, err := listLogFileInfos(ProviderCodex, dataDir)
 	if err != nil {
 		return nil
 	}
+	agentThreads := agentCreatedThreads(dataDir)
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderCodex), tf
 		c.startSession("", filepath.Base(path))
@@ -324,6 +348,7 @@ func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 				}
 				if json.Unmarshal(record.Payload, &meta) == nil {
 					c.project, c.session = meta.Cwd, meta.ID
+					c.setSubagent(agentThreads[meta.ID])
 				}
 				return
 			}
