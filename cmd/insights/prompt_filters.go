@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -32,6 +33,7 @@ type promptFilterConfig struct {
 }
 
 var (
+	promptFiltersMu          sync.Mutex // collectSessionFiles 多 worker 并发调用，缓存读写需加锁
 	cachedPromptFiltersKey   string
 	cachedPromptFiltersValue []promptFilter
 )
@@ -65,6 +67,8 @@ func loadPromptFiltersData() (string, []byte, error) {
 
 // currentPromptFilters 加载并编译过滤规则（结果按数据内容缓存）。
 func currentPromptFilters() ([]promptFilter, error) {
+	promptFiltersMu.Lock()
+	defer promptFiltersMu.Unlock()
 	_, data, err := loadPromptFiltersData()
 	if err != nil {
 		return nil, err
