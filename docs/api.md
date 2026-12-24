@@ -87,6 +87,7 @@ GET /api/detail/commands?preset=7d&family=test
 GET /api/detail/tokens?preset=7d&project=cc-insights
 GET /api/detail/sessions?preset=7d&session=<id>
 GET /api/detail/tools?preset=7d&tool=Bash
+GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
 GET /api/timeline?preset=all
 ```
 
@@ -96,10 +97,27 @@ GET /api/timeline?preset=all
 
 当前 Web 同时保留两层数据面：
 
-- `/api/data`：主图表使用的完整 `DashboardData`，也是兼容接口。
-- `/api/overview`、`/api/diagnostics`、`/api/detail/*`、`/api/timeline`：按页面区域拆分的交互式接口，适合下钻和轻量刷新。
+- `/api/data`：主图表使用的完整 `DashboardData`，也是兼容接口。响应携带 `provider_capabilities`，用于区分字段为 0 与源数据无字段。
+- `/api/overview`、`/api/diagnostics`、`/api/detail/*`、`/api/command-compare`、`/api/timeline`：按页面区域拆分的交互式接口，适合下钻和轻量刷新。
 
 新增接口时优先复用现有 filter 和 report builder，不要绕过 `coverage` 语义新增一套独立筛选规则。
+
+### GET /api/command-compare
+
+返回跨渠道命令失败率分层，Web「跨渠道对比」页使用此接口。该接口固定比较全部渠道，不跟随总览页的 provider 选择；仍复用当前 URL 的时间、项目、模型和命令族筛选。
+
+```
+GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
+```
+
+**响应字段：**
+
+- `providers` / `skipped_providers`：纳入和跳过的渠道。
+- `strata`：分层数组，每项包含 `provider`、`project`、`model`、`family`、`call_count`、`failure_count`、`missing_result_count`、`failure_rate`、`failure_rate_ci_low`、`failure_rate_ci_high`、`low_sample`。
+- `provider_capabilities`：各渠道确认失败信号和缓存字段口径，前端可用于 tooltip 与缺失字段展示。
+- `insights`：样本量、最高失败率分层和口径待核验提示。
+
+失败率口径为确认失败 / 调用数；疑似文本失败不计入失败率，missing 单独展示。
 
 ## Provider 差异
 
@@ -107,6 +125,7 @@ API 尽量返回统一结构，但不同 provider 的可用信号不同：
 
 - Claude Code：完整支持 hooks、skills、tasks、Plan 文件、debug runtime 信号。
 - Codex：支持 session、tool、token、成本、失败、Plan steps、hook trace、patch diff 和上下文/预算信号；当前没有可靠的 skill invocation 和非 main agent 数据时，前端会隐藏对应卡片。
+- DSH / OpenCode / pi / ZCode / Qoder：可用信号由 `provider_capabilities` 标注；源数据未提供的字段不得按 0 解释。
 
 调用方不应把缺失字段等同于错误。需要判断某个图是否可展示时，应优先看对应数组/计数是否存在实际数据，并结合 `provider` 和 `coverage`。
 

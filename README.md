@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
 </p>
 
-cc-insights 是一个 code agent 使用诊断 CLI：默认读取 Claude Code 本地数据，也可通过 provider 读取 Codex session 与 runtime 日志。它把历史数据、项目会话、工具调用、失败样例、Token 消耗和 Session 生命周期整理成**可解释的证据、诊断结论和改进方向**。默认输出可读摘要，也提供本地 Web Dashboard，并支持时间范围筛选、缓存预聚合和并发解析。
+cc-insights 是一个 code agent 使用诊断 CLI：默认读取 Claude Code 本地数据，也可通过 provider 读取 Codex、OpenCode、pi、ZCode、Qoder、DeepSeek Harness 等 agent 的本地日志。它把历史数据、项目会话、工具调用、失败样例、Token 消耗和 Session 生命周期整理成**可解释的证据、诊断结论和改进方向**。默认输出可读摘要，也提供本地 Web Dashboard，并支持时间范围筛选、缓存预聚合、并发解析和跨渠道命令失败率对比。
 
 ## 目录
 
@@ -39,6 +39,7 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 | 手动 grep `~/.claude` 找失败 | `cc-insights rec -p 7d` → 给根因候选、证据摘要和下钻命令 |
 | 数不清 Token 花在哪 | `cc-insights tok -p 30d -j` → 按项目 / 模型 / 会话拆解 |
 | Bash 命令频繁失败，不知是哪段 | `cc-insights cmd -p 30d` → 按命令族 + 链式逐段 + 高风险命令 |
+| 同一项目/模型下，哪个智能体命令失败更多 | `cc-insights cmd --compare -p 30d --project <项目片段> --model <模型片段>` → provider × 项目 × 模型 × 命令族分层对比 |
 | 长会话失控难发现 | `cc-insights ses` → 找长会话 / 高失败会话 / Plan·Task 信号 |
 | 想看可视化要自己搭 | `cc-insights web` → 单二进制本地起 Dashboard |
 | 让 AI 帮分析但数据是乱的 | 所有命令 `-j` 输出结构化 JSON → AI 直接消费 |
@@ -107,11 +108,12 @@ cc-insights rec -p 7d      # 诊断：根因 + 证据 + 下钻命令
 
 ### 3. 数据来源
 
-默认读取 `~/.claude`（Claude Code 数据目录）。也可以通过 `--provider codex` 读取 `~/.codex`：
+默认读取 `~/.claude`（Claude Code 数据目录）。也可以通过 `--provider` 读取 Codex、OpenCode、pi、ZCode、Qoder、DSH；不带 `--provider` 的 `cmd --compare` 会默认比较全部可用渠道：
 
 ```bash
 cc-insights sum --provider codex -p 24h
 cc-insights rec --provider codex -p 7d
+cc-insights cmd --compare -p 30d --project cc-insights --model claude-sonnet-4-5 -j
 cc-insights web --provider codex
 ```
 
@@ -125,6 +127,7 @@ provider 说明：
 | `pi` | `~/.pi` | `agent/sessions/**/*.jsonl` | pi agent 会话、工具调用与结构化失败 |
 | `zcode` | `~/.zcode` | `cli/db/db.sqlite`（只读） | ZCode 等本地 agent：message/part/model_usage 三表给出消息、项目、模型 token、请求时长吞吐、工具调用、Bash 命令族与结构化失败 |
 | `qoder` | `~/.qoder` | `projects/**/*.jsonl`（Claude 兼容 schema）、AppData 下 `main.sqlite`（只读增强）、`logs/runs/*/qodercli.log` | Qoder 会话/工具/失败/任务/技能诊断。官方不下发 token（实测恒为 0），消耗按 `credits` 计，另按 `context_usage_ratio`×模型窗口给出**估算输入 token**（`~` 前缀，仅输入侧）；上下文压力用 `context_usage_ratio` 峰值；状态库另补 turn 级 failed/interrupted 结局与整轮耗时；模型别名的真实名称与窗口从运行日志解析，仅在展示层套用 |
+| `dsh` | `~/.dsh` | `sessions/**/session.v4.jsonl.zstd` | DeepSeek Harness 会话、子代理归并、工具调用、结构化失败与 token/cacheRead 用量；原始 usage 无缓存写字段，`pwsh` / `powershell` 归一为 Bash 命令 |
 | `all` | 各渠道默认目录 | 上述全部合并 | 跨渠道合并视图，不落盘 |
 | `auto` | 按 `--data` 目录检测 | 按目录特征识别 | 适合显式传入数据目录时自动识别 |
 
@@ -137,6 +140,8 @@ provider 说明：
 | `opencode` | `tokens.cache.read` | `tokens.cache.write` | 否 |
 | `pi` | `usage.cacheRead` | `usage.cacheWrite` | 否 |
 | `zcode` | `tokens.cache.read` | `tokens.cache.write` | 是 |
+| `qoder` | 字段存在但恒为 0 | 字段存在但恒为 0 | — |
+| `dsh` | `usage.cacheReadTokens` | 无 | 否 |
 
 `缓存读占比 = 缓存读 / (未缓存输入 + 缓存读 + 缓存写)`，因此不同 provider 的
 `tok`/Web 成本卡可直接横向比较。模型名带渠道前缀（如 `minimax-cn/MiniMax-M2.7`）
@@ -171,7 +176,7 @@ Codex 数据目录示例：
 | `sum` | 全局概览 | `cc-insights sum -p 7d` |
 | `rec` | 诊断结论、证据、触发条件、根因候选、建议动作、下钻命令 | `cc-insights rec -p 7d` / `rec --detail` / `rec --prompts` |
 | `why` | 按原因 / 工具 / 模型 / 项目 / Session 下钻失败样例 | `cc-insights why -p 7d --reason timeout -n 5` |
-| `cmd` | Bash 命令族、具体命令、高风险命令（含链式 `&&`/`;` 逐段解析） | `cc-insights cmd -p 30d -j` |
+| `cmd` | Bash 命令族、具体命令、高风险命令（含链式 `&&`/`;` 逐段解析）；`--compare` 跨渠道分层对比 | `cc-insights cmd -p 30d -j` / `cmd --compare -p 30d --project <项目> --model <模型>` |
 | `tok` | Token、模型、项目和会话消耗 | `cc-insights tok -p 30d -j` |
 | `ses` | Session 生命周期、长会话、高失败会话、Plan/Task 信号 | `cc-insights ses -p 7d -n 5` |
 | `err` | 失败来源：失败原因、失败工具和模型组合 | `cc-insights err -p 7d -j` |
@@ -193,8 +198,8 @@ Codex 数据目录示例：
 | `--prompts` | 在 `rec` 中分析用户提示词画像、协作偏好和候选规则 |
 | `--reason / --category / --tool / --model / --project / --session` | 多维过滤 |
 | `--data <path>` | 数据目录（默认 `~/.claude`） |
-| `--provider <name>` | 数据源：`claude`、`codex`、`auto`（默认 `claude`） |
-| `--cache <path>` | 缓存目录（默认 `~/.cc-insights/cache`；内部按 provider 隔离为 `claude/cache.db`、`codex/cache.db`） |
+| `--provider <name>` | 数据源：`claude`、`codex`、`opencode`、`pi`、`zcode`、`qoder`、`dsh`、`all`、`auto`（默认 `claude`） |
+| `--cache <path>` | 缓存目录（默认 `~/.cc-insights/cache`；内部按 provider 隔离，例如 `claude/cache.db`、`codex/cache.db`） |
 | `--rules <path>` | Bash 分类规则（默认内置 `rules/bash.yml`，也读 `~/.cc-insights/bash.yml`） |
 
 ## 与 AI 协作
@@ -206,6 +211,7 @@ cc-insights err -p 7d -j
 cc-insights why -p 7d --reason timeout -n 20 -j
 cc-insights tok -p 30d -j
 cc-insights cmd -p 30d -j
+cc-insights cmd --compare -p 30d --project cc-insights --model claude-sonnet-4-5 -j
 cc-insights ses -p 30d -j
 cc-insights rec -p 30d -j
 cc-insights rec -p 30d --id performance.slowest_call -j
@@ -224,7 +230,7 @@ cc-insights rec -p 30d --id performance.slowest_call -j
 
 ## Dashboard
 
-`cc-insights web` 启动本地 Dashboard，一个全局筛选状态驱动整屏分析，支持暗色模式和 Claude Code / Codex provider 切换。
+`cc-insights web` 启动本地 Dashboard，一个全局筛选状态驱动整屏分析，支持暗色模式和 Claude Code / Codex / OpenCode / pi / ZCode / Qoder / DSH provider 切换；首行导航可进入独立「跨渠道对比」页，按项目、模型和命令族比较各智能体的确认失败率。
 
 <img src="docs/dashboard.png?v=0.2.0-dashboard-20260704" alt="cc-insights Dashboard：Claude Code provider 总览、诊断建议与证据下钻" />
 
@@ -233,6 +239,7 @@ cc-insights rec -p 30d --id performance.slowest_call -j
 - 每日活动 / 会话趋势（折线）、项目活跃度排名、星期与工作时段分布（柱状）
 - Slash Commands 使用、模型使用分析（含 Token）
 - 诊断建议卡（severity + 证据 + 动作）与证据下钻面板（失败 / 命令 / Token / Session / 工具 5 个 tab）
+- 跨渠道命令失败率对比页：provider × 项目 × 模型 × 命令族，含 Wilson 95% CI、missing 与 low_sample 标记
 - 时间范围快捷预设 + 自定义；模型 / 工具 / 原因 / 项目 / Session 多维联动
 - Provider-aware 运行时面板：Claude Code 展示 hooks / skills / task 文件信号；Codex 展示 hook trace 与 `update_plan` 步骤，并隐藏没有可靠数据来源的 Skill / Agent 空卡片
 

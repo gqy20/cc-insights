@@ -10,7 +10,9 @@
 ## [Unreleased]
 
 ### 新增
-- **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
+- **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀并统一大小写，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
+- **Provider 口径矩阵与缺失字段展示**：新增 `ProviderCapabilities`，标注各渠道确认失败信号来源与缓存读/写字段可用性；`tok` CLI、`/api/data`、跨渠道对比接口与 Web 成本/缓存图均展示口径提示，源数据未提供缓存写字段时显示 `—` 而不是 0。
+- **命令工具名跨渠道归一**：新增 `canonicalToolName`，将 `bash`、`exec_command`、`shell`、`pwsh`、`powershell`、`cmd` 等命令类工具统一识别为 `Bash`；`why --tool Bash`、Web 工具过滤、失败分类和 `cmd` 诊断样例匹配都会命中规范化后的命令工具。DSH 的 `pwsh` 调用现纳入 Bash 命令统计。
 - **Web 独立页面与首行导航**：总览与「跨渠道对比」拆为独立页面，首行提供导航切换；视图与时间/项目/模型筛选写入 URL query（`view`、`preset`、`project`、`model` 等），切换视图保留筛选；对比页提供项目/模型输入过滤、命令族下拉与「仅可对比分层」视图。
 - **多 provider 接入与新版格式解析补齐**：新增 OpenCode、pi、ZCode、DeepSeek Harness（DSH）等渠道解析，补齐 Codex `.jsonl.zst` / archived sessions / compacted / item_completed / fork 标记、OpenCode SQLite 与 message error、DSH 子代理归并与轮次结局、Claude API 错误记录与 api-request-blob、pi/ZCode/Qoder 新版字段。
 - **Qoder provider 支持**：新增 `--provider qoder`（默认数据目录 `~/.qoder`）。Qoder 的 transcript 是 Claude 兼容 schema，会话、项目、工具调用、结构化失败、任务与技能诊断开箱可用；子代理 transcript 位于 `projects/<slug>/<session>/subagents/agent-*.jsonl`，其可读名字（`Explore` / `general-purpose`）从同级 `.meta.json` 的 `agentType` 补全。Qoder 官方**不下发 token**（实测 transcript 与运行日志的 `input_tokens`/`output_tokens` 恒为 0），因此消耗改用 `credits` 口径展示，上下文压力改用 `usage.context_usage_ratio` 峰值；AppData 下的 `main.sqlite` 作为只读增强层，补充 turn 级 `failed`/`interrupted` 结局与整轮耗时。Linux 平台的状态库路径尚未核实，探测不到时整层静默跳过。
@@ -18,6 +20,10 @@
 - **Qoder 估算输入 token**：官方不下发 token，但每条 assistant 记录带 `usage.context_usage_ratio`（该次请求的上下文占用比例），而各模型的输入窗口（`max_input_tokens`）在运行日志的 `model_config` 行与状态库 `chat_model_preferences.context_window` 都有（日志是请求时实际配置、优先；状态库兜底，实测前者 qfmodel=180k/dfmodel=1M，后者清一色 400k 更像 UI 默认）。`tok` 现按"该模型 Σratio×窗口"给出估算输入（`~` 前缀 + 洞察注明口径），输出侧无任何锚点、不做估算。解析层只累加 `context_ratio_sum` 这一原料，乘法在渲染层完成，窗口变化或日志缺失都不会污染缓存统计（CacheVersion 4.24）。
 
 ### 修复
+- **pi/DSH 命令失败未归因到命令族**：`recordPiToolCall` 调用 `recordStructuredToolInputLocked` 后未把解析出的 `CommandName` / `ChainCommands` 回写到 pending 调用，导致工具结果只计入 tool 统计，`BashCommandStats` 的失败/missing 结果长期为 0。现同步回写 pending，pi 与 DSH 的命令族分层可正确累计失败结果。
+- **ZCode 非零退出码被当作成功**：新版 ZCode 会把 Bash 非零退出码记成 `status=completed` + `tool_usage.exit_code != 0`，此前 parser 只看 `status=error`，命令失败率被低估。现在 completed + 非零 exit_code 也按 `bash/exit_code_N` 计入确认失败。
+- **OpenCode Bash 非零退出码被当作成功**：`status=completed` 但 `state.metadata.exit != 0` 的 Bash 结果此前只可能进入疑似失败路径；现在直接按 `bash/exit_code_N` 计入确认失败。
+- **DSH tool/result 顶层 error 字段未计入失败**：DSH 会在 `data.error.name/code` 中记录 `CodeRunFailedError`、`FsError/FS_PATCH_MISMATCH`、`WebError/...` 等结构化失败，此前 parser 只读取 `message.isError`，导致确认失败率被低估。现在顶层 error 会按错误码归类；`run_code`/`cua_run_code` 的执行失败也能进入工具统计。
 - **确认失败与疑似失败口径分离**：无结构化错误信号时，工具输出文本命中失败关键词只记 `suspect_*` 疑似失败，不计入确认失败率；`sum` / `err` 的 Top 失败原因只展示确认失败，疑似原因单独展示（`suspected_by_reason`）并可下钻，避免读日志、grep error 等正常调用把失败率拉高。
 - **模型请求数与 token/成本重复计数**：一次 API 响应在 transcript 里被拆成多条 assistant 记录（`thinking`/`text`/`tool_use` 各一条），Claude 还会把同一份 `usage` 原样重复写在这几条记录上（实测 572 个多记录响应中 535 个 usage 完全相同，最多重复 8 次）。此前按记录逐条记账，导致请求数虚高约 2.3 倍、token 与成本虚高约 2.0 倍。现按 `message.id` 去重，`tok`/`sum` 与缓存口径同步修正（实测某机器 `--provider claude -p all` 由 1,919 请求 / 209.0M token 修正为 844 / 103.6M）。无 `message.id` 的记录保持逐条计数。
 - **`-p 7d/30d/90d` 排除当天数据**：时间窗口的 `End` 被归一到"今天 00:00"，当天进行中的会话整段消失（实测 24h 结果集反而大于 30d）。`End` 改为当天 23:59:59。

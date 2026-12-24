@@ -101,6 +101,23 @@ transcript 里的 `message.model` 是内部别名（`qfmodel`、`smodel` 等）�
 - 窗口来源优先日志 `model_config.max_input_tokens`（请求时实际配置，qfmodel=180k、dfmodel/ultimate=1M），日志没有该别名时用状态库 `chat_model_preferences.context_window` 兜底（实测清一色 400k，更像 UI 默认）。
 - 口径是"输入侧上下文吞吐"：含每轮重复计入的缓存上下文，与 Claude 的 input+cache_read 量级可比；输出侧无任何锚点，不做估算。
 
+## Provider 口径矩阵
+
+`cmd/insights/provider_capabilities.go` 维护各渠道的数据能力，用于区分“字段为 0”和“源数据没有该字段”。CLI、`/api/data`、`/api/command-compare` 与 Web 图表都应把缺失口径显示为 `—/未提供`，不要把它误读成真实零值。
+
+| provider | 确认失败信号 | 缓存读 | 缓存写 | 说明 |
+|---|---|---:|---:|---|
+| claude | `tool_result.is_error` | 有 | 有 | 标准 Claude 口径 |
+| codex | `exec_command_end.exit_code/status`、结构化 item | 有 | 无 | 日志只上报 `cached_input_tokens`，无缓存写字段 |
+| opencode | `part.state.status/error`、`metadata.exit` | 有 | 有 | 新版 SQLite 与文件布局共用同一 part 结构 |
+| pi | `toolResult.isError` | 有 | 有 | usage 自带 `cacheRead` / `cacheWrite` |
+| zcode | `tool_usage.status/error_type/exit_code` | 有 | 有 | completed + 非零 exit_code 也计入确认失败 |
+| qoder | `tool_result.is_error` | 无有效 token | 无有效 token | 官方不下发 token，缓存字段恒为 0；消耗以 credits 展示 |
+| dsh | `tool/result.message.isError`、顶层 `error.name/code` | 有 | 无 | 原始 usage 只有 `inputTokens` / `outputTokens` / `cacheReadTokens` / `totalTokens`；`pwsh` / `powershell` 归一为 Bash 命令 |
+| all | 按各渠道结构化信号 | 有 | 不完整 | 合并视图可能混入未提供缓存写的渠道，缓存写口径不完整 |
+
+跨渠道命令对比还会使用统一归一规则：命令工具名通过 `canonicalToolName` 归一，模型名去除 `provider/` 前缀并统一大小写，项目路径统一盘符、WSL、Git Bash 与 UNC 形态。归一只影响对比 key，不改写原始日志。
+
 ## 记录级容错
 
 解析 JSONL 时应遵循：
