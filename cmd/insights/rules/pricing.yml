@@ -6,7 +6,9 @@ version: 1
 # 匹配顺序：models 精确命中 → prefixes 最长前缀命中 → default 兜底
 # 缺省派生：cache_read 省略时按 input × 0.1；cache_creation 省略时按 input × 1.25
 # 用法：内置此文件；用户可在 ~/.cc-insights/pricing.yml 放同名文件覆盖（与 bash.yml 同机制）
-# 数据来源：各厂官方/中转真实计费，采集于 2026-06；标注"限时免费"项促销结束后需手动更新
+# 数据来源：各厂官方/中转真实计费，采集于 2026-06；2026-11-17 依据 LiteLLM model_prices 库与
+#   智谱/Moonshot/DeepSeek/MiniMax/阿里官方定价页增补 GLM-5.3 系列、Kimi K3.1、DeepSeek V4、
+#   MiniMax M3.1-Flash、Qwen4-max；2026-12-24 增补 GLM-5.4；标注"限时免费"项促销结束后需手动更新
 # ─────────────────────────────────────────────────────────────────────────────
 
 currency: CNY
@@ -86,18 +88,60 @@ models:
     cache_read: 0.0        # 限时免费，促销结束后需手动更新
     cache_creation: 1.2
     rationale: 智谱 GLM-5-Turbo，输入长度 [0,32K) 档；>32K 档为 input 7 / output 26（cc-insights 无法按单请求输入长度分档，默认取低档）
+  glm-5.4:
+    input: 8.0
+    output: 28.0
+    cache_read: 2.0
+    cache_creation: 0.0    # 缓存存储限时免费，促销结束后需手动更新
+    rationale: 智谱 GLM-5.4 最新旗舰（Loop Transformer 架构，1M 上下文），与 GLM-5.3 同价，open.bigmodel.cn/pricing 核对 2026-12-24
+  glm-5.3:
+    input: 8.0
+    output: 28.0
+    cache_read: 2.0
+    cache_creation: 0.0    # 缓存存储限时免费，促销结束后需手动更新
+    rationale: 智谱 GLM-5.3 最新旗舰（1M 上下文），与 GLM-5.2 同价，open.bigmodel.cn/pricing 核对 2026-11-17
+  glm-5.3-flash:
+    input: 0.8
+    output: 2.8
+    cache_read: 0.23
+    cache_creation: 0.0    # 缓存存储限时免费
+    rationale: 智谱 GLM-5.3-Flash 标准价（限时五折 0.4/1.4/0.115 为促销，未采用），官方定价页核对 2026-11-17
   glm-5.2:
     input: 8.0
     output: 28.0
-    cache_read: 0.0        # 限时免费
-    cache_creation: 2.0
-    rationale: 智谱 GLM-5.2 新品，1M 上下文
+    cache_read: 2.0        # 官方明示缓存命中 2 元/M；此前误标 0（限时免费的是缓存存储，非命中读取），2026-11-17 修正
+    cache_creation: 0.0    # 缓存存储限时免费
+    rationale: 智谱 GLM-5.2，1M 上下文，open.bigmodel.cn/pricing 核对 2026-11-17
   MiniMax-M3:
     input: 2.1
     output: 8.4
     cache_read: 0.42
-    cache_creation: 2.625  # 官方未列 M3 缓存写入，借用 M2.7 值，待核对
+    cache_creation: 2.625  # 官方按量页未列 M3 缓存写入；2.625 为 M2 系列官方值，恰等于 input×1.25 派生价，已核对
     rationale: MiniMax-M3 上下文 ≤512K 永久五折后实付价；512K~1M 档翻倍（input 4.2 / output 16.8）
+  MiniMax-M3.1-Flash:
+    input: 1.0
+    output: 4.0
+    rationale: MiniMax-M3.1-Flash，百炼·稀宇科技官方直营价（缓存按通用规则命中 10%/创建 125% 派生），核对 2026-11-17
+  kimi-k3.1-pro:
+    input: 13.0
+    output: 68.0
+    cache_read: 1.3
+    cache_creation: 13.0  # 缓存写入按 TTL 分档：5min ¥13 / 1h ¥26，取默认 5min 档
+    rationale: Moonshot kimi-k3.1-pro 官方价，platform.moonshot.cn 核对 2026-11-17
+  deepseek-v4.1-flash:
+    input: 2.0
+    output: 8.0
+    rationale: 百炼托管 DeepSeek 峰谷定价取忙时档（闲时 1/4 减半，cc-insights 不分时段），缓存按通用规则命中 10%/创建 125% 派生，核对 2026-11-17；DeepSeek 官方直连无 v4.1，按 v4-flash 计 ¥1/¥2
+  deepseek-v4-flash:
+    input: 1.0
+    output: 2.0
+    cache_read: 0.02
+    rationale: DeepSeek 官方 CNY 价（命中 0.02 / 未命中 1 / 输出 2），api-docs.deepseek.com 核对 2026-11-17
+  deepseek-v4-pro:
+    input: 3.0
+    output: 6.0
+    cache_read: 0.025
+    rationale: DeepSeek 官方 CNY 价（命中 0.025 / 未命中 3 / 输出 6），api-docs.deepseek.com 核对 2026-11-17
   MiniMax-M2.7-highspeed:
     input: 4.2
     output: 16.8
@@ -162,8 +206,24 @@ prefixes:
     cache_creation: 0.0
     cache_read_in_input: true
     cache_creation_price: false
+  glm-5.4:                 # 兜住 glm-5.4[1m] 等后缀变体（精确条目 glm-5.4-flash 若日后新增会优先命中）
+    input: 8.0
+    output: 28.0
+    cache_read: 2.0
+    cache_creation: 0.0
+  glm-5.3:                 # 兜住 glm-5.3[1m] 等后缀变体（精确条目 glm-5.3-flash 优先命中）
+    input: 8.0
+    output: 28.0
+    cache_read: 2.0
+    cache_creation: 0.0
   glm-5.2:                 # 兜住历史里出现的 glm-5.2[1m] 等后缀变体
     input: 8.0
     output: 28.0
-    cache_read: 0.0
-    cache_creation: 2.0
+    cache_read: 2.0
+    cache_creation: 0.0
+  qwen4:                   # 兜 qwen4-max-preview / qwen4.0-max-preview / qwen4-max 及后续变体
+    input: 10.0
+    output: 30.0
+    cache_read: 0.5        # 官方非标准 0.1x 倍率（命中为 input 的 5%），故显式列出
+    cache_creation: 12.5   # 创建缓存 5m 档；1h 档为 20
+    rationale: 阿里百炼 qwen4-max 官方按量价（qwen4-max-preview 同价），help.aliyun.com/zh/model-studio/model-pricing 核对 2026-11-17
