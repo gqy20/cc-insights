@@ -32,7 +32,8 @@ import (
 // 4.28 项目/会话/agent 成本统计补充缓存读写与占比。
 // 4.29 Claude cache_creation 5m/1h 分档与差异化计价。
 // 4.30 多 provider 新版格式补全；无 is_error 的工具输出文本命中降级为 suspect_* 疑似失败。
-const CacheVersion = "4.30"
+// 4.31 Codex 新版 event_msg/item_completed 结构化命令/MCP/文件结果接入。
+const CacheVersion = "4.31"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

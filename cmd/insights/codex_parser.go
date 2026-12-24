@@ -28,6 +28,18 @@ type codexSessionState struct {
 	ActivePlan   bool
 	AgentID      string
 	IsSidechain  bool
+	ExecWrapper  *codexExecWrapper
+}
+
+// codexExecWrapper 记录新版 Codex 的 custom_tool_call name=exec 外壳：
+// 子项 item_completed 先落地为独立工具调用；没有子项的纯 JS 外壳在输出时
+// 按普通 exec 工具调用补记。
+type codexExecWrapper struct {
+	CallID     string
+	Input      json.RawMessage
+	Timestamp  time.Time
+	Status     string
+	ChildCount int
 }
 
 type codexPendingTool struct {
@@ -129,6 +141,15 @@ type SessionTailState struct {
 	StartedUnix  int64
 	ActivePlan   bool
 	Pendings     map[string]pendingTailSnapshot
+	ExecWrapper  *execWrapperTailSnapshot
+}
+
+type execWrapperTailSnapshot struct {
+	CallID      string
+	Input       json.RawMessage
+	StartedUnix int64
+	Status      string
+	ChildCount  int
 }
 
 type pendingTailSnapshot struct {
@@ -161,6 +182,15 @@ func snapshotSessionTailState(state *codexSessionState) *SessionTailState {
 			WeakTimestampUnix: pending.WeakTimestamp.Unix(),
 		}
 	}
+	if state.ExecWrapper != nil {
+		snap.ExecWrapper = &execWrapperTailSnapshot{
+			CallID:      state.ExecWrapper.CallID,
+			Input:       state.ExecWrapper.Input,
+			StartedUnix: state.ExecWrapper.Timestamp.Unix(),
+			Status:      state.ExecWrapper.Status,
+			ChildCount:  state.ExecWrapper.ChildCount,
+		}
+	}
 	return snap
 }
 
@@ -189,6 +219,15 @@ func restoreSessionTailState(snap *SessionTailState) *codexSessionState {
 			pending.ResultRecorded = true
 		}
 		state.PendingTools[id] = pending
+	}
+	if snap.ExecWrapper != nil {
+		state.ExecWrapper = &codexExecWrapper{
+			CallID:     snap.ExecWrapper.CallID,
+			Input:      snap.ExecWrapper.Input,
+			Timestamp:  time.Unix(snap.ExecWrapper.StartedUnix, 0),
+			Status:     snap.ExecWrapper.Status,
+			ChildCount: snap.ExecWrapper.ChildCount,
+		}
 	}
 	return state
 }
@@ -274,6 +313,20 @@ func parseCodexResponseItem(raw json.RawMessage, state *codexSessionState, times
 		}
 	case "function_call", "custom_tool_call":
 		input := codexToolInputRaw(payload.Arguments, payload.Input)
+		// 新版 exec 是 JS 编排外壳：子命令结果在 event_msg/item_completed，
+		// 外壳本身不先记账，避免与外层调用重复计数。
+		if payload.Type == "custom_tool_call" && payload.Name == "exec" {
+			if active := state.ExecWrapper; active != nil && active.ChildCount == 0 {
+				recordCodexToolCall(agg, state, "exec", active.CallID, active.Input, active.Timestamp)
+			}
+			state.ExecWrapper = &codexExecWrapper{
+				CallID:    payload.CallID,
+				Input:     input,
+				Timestamp: timestamp,
+				Status:    payload.Status,
+			}
+			break
+		}
 		recordCodexToolCall(agg, state, payload.Name, payload.CallID, input, timestamp)
 		if payload.Name == "update_plan" {
 			recordCodexUpdatePlanEvent(agg, state, input, timestamp)
@@ -305,6 +358,26 @@ func parseCodexResponseItem(raw json.RawMessage, state *codexSessionState, times
 		recordCodexToolResult(agg, pending, classification, "tool search status: "+payload.Status, timestamp, 0)
 		delete(state.PendingTools, payload.CallID)
 	case "function_call_output", "custom_tool_call_output":
+		if payload.Type == "custom_tool_call_output" && state.ExecWrapper != nil && payload.CallID == state.ExecWrapper.CallID {
+			wrapper := state.ExecWrapper
+			state.ExecWrapper = nil
+			if wrapper.ChildCount > 0 {
+				// 子工具已有结构化结果，外壳输出文本不再参与失败判定。
+				break
+			}
+			recordCodexToolCall(agg, state, "exec", wrapper.CallID, wrapper.Input, wrapper.Timestamp)
+			if wrapper.Status == "failed" || wrapper.Status == "error" {
+				if pending := state.PendingTools[wrapper.CallID]; pending != nil {
+					classification := newFailureClassification("tool_error", failureCategoryForTool("exec"), "status_failed")
+					classification.Basis = "status"
+					recordCodexToolResult(agg, pending, classification, "tool call status: "+wrapper.Status, timestamp, 0)
+					delete(state.PendingTools, wrapper.CallID)
+				}
+			} else {
+				recordCodexWeakToolResult(state, wrapper.CallID, payload.Output, timestamp)
+			}
+			break
+		}
 		recordCodexWeakToolResult(state, payload.CallID, payload.Output, timestamp)
 	}
 }
@@ -342,6 +415,8 @@ func parseCodexEventMessage(raw json.RawMessage, state *codexSessionState, times
 		recordCodexMCPToolCallEnd(raw, state, timestamp, agg)
 	case "turn_aborted":
 		recordCodexTurnAborted(raw, state, timestamp, agg)
+	case "item_completed":
+		recordCodexItemCompleted(raw, state, timestamp, agg)
 	}
 }
 
@@ -525,6 +600,187 @@ func recordCodexMCPToolCallEnd(raw json.RawMessage, state *codexSessionState, ti
 	}
 	recordCodexToolResult(agg, pending, classification, toolResultPreview(payload.Result), timestamp, 0)
 	delete(state.PendingTools, payload.CallID)
+}
+
+// recordCodexItemCompleted 解析新版 Codex 的 event_msg/item_completed 结构化结果。
+// 直接调用的 item.id 等于 pending call_id（exec_command/apply_patch/js 等），
+// 只给已有调用补结果；exec 外壳内嵌的子调用没有 pending，单独补记成对应工具调用。
+func recordCodexItemCompleted(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+	var payload struct {
+		Item json.RawMessage `json:"item"`
+	}
+	if json.Unmarshal(raw, &payload) != nil || len(payload.Item) == 0 {
+		return
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(payload.Item, &head) != nil {
+		return
+	}
+	switch head.Type {
+	case "CommandExecution":
+		recordCodexItemCommandExecution(payload.Item, state, timestamp, agg)
+	case "FileChange":
+		recordCodexItemFileChange(payload.Item, state, timestamp, agg)
+	case "McpToolCall":
+		recordCodexItemMCPToolCall(payload.Item, state, timestamp, agg)
+	}
+}
+
+func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+	var item struct {
+		ID        string   `json:"id"`
+		Command   []string `json:"command"`
+		ParsedCmd []struct {
+			Cmd string `json:"cmd"`
+		} `json:"parsed_cmd"`
+		Status           string `json:"status"`
+		AggregatedOutput string `json:"aggregated_output"`
+		ExitCode         *int   `json:"exit_code"`
+		Duration         struct {
+			Secs  int64 `json:"secs"`
+			Nanos int64 `json:"nanos"`
+		} `json:"duration"`
+	}
+	if json.Unmarshal(raw, &item) != nil || item.ID == "" {
+		return
+	}
+	var cmds []string
+	for _, parsed := range item.ParsedCmd {
+		if cmd := strings.TrimSpace(parsed.Cmd); cmd != "" {
+			cmds = append(cmds, cmd)
+		}
+	}
+	command := strings.Join(cmds, " ; ")
+	if command == "" {
+		command = strings.Join(item.Command, " ")
+	}
+	var input json.RawMessage
+	if strings.TrimSpace(command) != "" {
+		input = mustJSONRaw(map[string]string{"cmd": command})
+	}
+	pending := state.PendingTools[item.ID]
+	if pending == nil {
+		if state.ExecWrapper != nil {
+			state.ExecWrapper.ChildCount++
+		}
+		recordCodexToolCall(agg, state, "exec_command", item.ID, input, timestamp)
+		pending = state.PendingTools[item.ID]
+	} else if len(pending.Input) == 0 && len(input) > 0 {
+		pending.Input = input
+		for _, target := range codexAggregatesForCall(agg, pending.pendingToolCall) {
+			recordStructuredToolInputLocked(target, &pending.pendingToolCall)
+		}
+	}
+	if pending == nil {
+		return
+	}
+	failed := strings.EqualFold(item.Status, "failed") || (item.ExitCode != nil && *item.ExitCode != 0)
+	classification := toolFailureClassification{}
+	if failed {
+		if item.ExitCode != nil && *item.ExitCode != 0 {
+			classification = newFailureClassification("command_failed", "bash", "exit_code_"+strconv.Itoa(*item.ExitCode))
+			classification.Basis = "exit_code"
+		} else {
+			classification = newFailureClassification("command_failed", "bash", "command_failed")
+			classification.Basis = "status"
+		}
+	}
+	durationMs := item.Duration.Secs*1000 + item.Duration.Nanos/1_000_000
+	preview := previewString(strings.TrimSpace(item.AggregatedOutput), 240)
+	recordCodexToolResult(agg, pending, classification, preview, timestamp, durationMs)
+	delete(state.PendingTools, item.ID)
+}
+
+func recordCodexItemFileChange(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+	var item struct {
+		ID      string                      `json:"id"`
+		Changes map[string]codexPatchChange `json:"changes"`
+		Status  string                      `json:"status"`
+		Stdout  string                      `json:"stdout"`
+		Stderr  string                      `json:"stderr"`
+	}
+	if json.Unmarshal(raw, &item) != nil || item.ID == "" {
+		return
+	}
+	pending := state.PendingTools[item.ID]
+	if pending == nil {
+		if state.ExecWrapper != nil {
+			state.ExecWrapper.ChildCount++
+		}
+		recordCodexToolCall(agg, state, "apply_patch", item.ID, json.RawMessage(raw), timestamp)
+		pending = state.PendingTools[item.ID]
+	}
+	if pending == nil {
+		return
+	}
+	failed := strings.EqualFold(item.Status, "failed")
+	classification := toolFailureClassification{}
+	if failed {
+		classification = newFailureClassification("tool_error", "tool", "apply_patch_failed")
+		classification.Basis = "status"
+	}
+	preview := previewString(strings.TrimSpace(item.Stderr+"\n"+item.Stdout), 240)
+	recordCodexPatchFileOperations(agg, pending, item.Changes, failed)
+	recordCodexToolResult(agg, pending, classification, preview, timestamp, 0)
+	delete(state.PendingTools, item.ID)
+}
+
+func recordCodexItemMCPToolCall(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+	var item struct {
+		ID        string          `json:"id"`
+		Server    string          `json:"server"`
+		Tool      string          `json:"tool"`
+		Arguments json.RawMessage `json:"arguments"`
+		Status    string          `json:"status"`
+		Result    json.RawMessage `json:"result"`
+		Duration  struct {
+			Secs  int64 `json:"secs"`
+			Nanos int64 `json:"nanos"`
+		} `json:"duration"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &item) != nil || item.ID == "" {
+		return
+	}
+	pending := state.PendingTools[item.ID]
+	if pending == nil {
+		if state.ExecWrapper != nil {
+			state.ExecWrapper.ChildCount++
+		}
+		tool := "mcp__" + firstNonEmpty(item.Server, "unknown") + "__" + firstNonEmpty(item.Tool, "unknown")
+		args := item.Arguments
+		if len(args) == 0 {
+			args = json.RawMessage("{}")
+		}
+		recordCodexToolCall(agg, state, tool, item.ID, args, timestamp)
+		pending = state.PendingTools[item.ID]
+	}
+	if pending == nil {
+		return
+	}
+	failed := strings.EqualFold(item.Status, "failed") || codexResultExplicitError(item.Result)
+	classification := toolFailureClassification{}
+	if failed {
+		classification = newFailureClassification("api_failure", "mcp", "mcp_error")
+		if strings.EqualFold(item.Status, "failed") {
+			classification.Basis = "status"
+		} else {
+			classification.Basis = "field"
+		}
+	}
+	preview := ""
+	if item.Error != nil && item.Error.Message != "" {
+		preview = previewString(item.Error.Message, 240)
+	} else if len(item.Result) > 0 && string(item.Result) != "null" {
+		preview = toolResultPreview(item.Result)
+	}
+	durationMs := item.Duration.Secs*1000 + item.Duration.Nanos/1_000_000
+	recordCodexToolResult(agg, pending, classification, preview, timestamp, durationMs)
+	delete(state.PendingTools, item.ID)
 }
 
 func recordCodexTurnAborted(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
@@ -1021,7 +1277,7 @@ func codexResultHasError(raw json.RawMessage) bool {
 // codexResultExplicitError 仅识别结构化的失败字段：is_error/success:false。
 func codexResultExplicitError(raw json.RawMessage) bool {
 	lower := strings.ToLower(string(raw))
-	return strings.Contains(lower, `"is_error":true`) || strings.Contains(lower, `"success":false`)
+	return strings.Contains(lower, `"is_error":true`) || strings.Contains(lower, `"iserror":true`) || strings.Contains(lower, `"success":false`)
 }
 
 func rawCodexString(raw json.RawMessage) string {

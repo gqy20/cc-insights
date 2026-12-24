@@ -143,3 +143,111 @@ func writeCodexSessionFixture(t *testing.T, dataDir string) string {
 	}
 	return sessionPath
 }
+
+func writeCodexRawFixture(t *testing.T, dataDir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dataDir, "sessions", "2026", "12", "20", name)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatalf("mkdir failed: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatalf("write failed: %v", err)
+	}
+	return path
+}
+
+func TestParseCodexItemCompletedStructuredResults(t *testing.T) {
+	content := `{"timestamp":"2026-12-20T10:00:00Z","type":"session_meta","payload":{"id":"sess-item","timestamp":"2026-12-20T10:00:00Z","cwd":"/tmp/codex-item"}}
+{"timestamp":"2026-12-20T10:00:01Z","type":"turn_context","payload":{"cwd":"/tmp/codex-item","model":"gpt-5.5"}}
+{"timestamp":"2026-12-20T10:00:02Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"call-exec-1","input":"text(await tools.exec_command({cmd:\"go test ./...\"}))"}}
+{"timestamp":"2026-12-20T10:00:03Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-cmd-1","command":["pwsh","-Command","go test ./..."],"parsed_cmd":[{"type":"unknown","cmd":"go test ./..."}],"status":"completed","aggregated_output":"PASS","exit_code":0,"duration":{"secs":2,"nanos":500000000}}}}
+{"timestamp":"2026-12-20T10:00:04Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-exec-1","output":"wrapper output mentions error and failed"}}
+{"timestamp":"2026-12-20T10:00:05Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"call-exec-2","input":"await tools.exec_command({cmd:\"false\"})"}}
+{"timestamp":"2026-12-20T10:00:06Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-cmd-2","parsed_cmd":[{"type":"unknown","cmd":"false"}],"status":"failed","aggregated_output":"boom","exit_code":1,"duration":{"secs":1,"nanos":0}}}}
+{"timestamp":"2026-12-20T10:00:07Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"exec-mcp-1","server":"demo","tool":"echo","arguments":{"x":1},"status":"failed","result":{"content":[{"type":"text","text":"bad"}],"isError":true},"duration":{"secs":0,"nanos":100000000}}}}
+{"timestamp":"2026-12-20T10:00:08Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"exec-fc-1","status":"completed","stdout":"Success. Updated the following files:","stderr":"","changes":{"/tmp/codex-item/main.go":{"type":"update","unified_diff":"@@ -1 +1 @@\n-old\n+new\n"}}}}}
+{"timestamp":"2026-12-20T10:00:09Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-exec-2","output":"wrapper error text ignored"}}
+`
+	path := writeCodexRawFixture(t, t.TempDir(), "rollout-item.jsonl", content)
+
+	agg := newProjectAggregate()
+	parseCodexSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	if stat := agg.ToolStats["exec"]; stat != nil {
+		t.Fatalf("exec wrapper with structured children should not be counted: %+v", stat)
+	}
+	exec := agg.ToolStats["exec_command"]
+	if exec == nil || exec.CallCount != 2 || exec.SuccessCount != 1 || exec.FailureCount != 1 {
+		t.Fatalf("exec_command stat = %+v, want 2 calls / 1 success / 1 failure", exec)
+	}
+	if mcp := agg.ToolStats["mcp__demo__echo"]; mcp == nil || mcp.CallCount != 1 || mcp.FailureCount != 1 {
+		t.Fatalf("mcp__demo__echo stat = %+v, want 1 call / 1 failure", mcp)
+	}
+	if patch := agg.ToolStats["apply_patch"]; patch == nil || patch.CallCount != 1 || patch.SuccessCount != 1 {
+		t.Fatalf("apply_patch stat = %+v, want 1 call / 1 success", patch)
+	}
+	if agg.FailureAnalysis == nil || agg.FailureAnalysis.TotalFailures != 2 || agg.FailureAnalysis.TotalSuspected != 0 {
+		t.Fatalf("FailureAnalysis = %+v, want 2 confirmed / 0 suspected (wrapper outputs ignored)", agg.FailureAnalysis)
+	}
+	reasons := map[string]int{}
+	for _, item := range agg.FailureAnalysis.ByReason {
+		reasons[item.Category+"/"+item.Reason] = item.Count
+	}
+	if reasons["bash/exit_code_1"] != 1 || reasons["mcp/mcp_error"] != 1 {
+		t.Fatalf("failure reasons = %+v, want bash/exit_code_1 and mcp/mcp_error", reasons)
+	}
+	if cmd := agg.BashCommandStats["go"]; cmd == nil || cmd.CallCount != 1 {
+		t.Fatalf("BashCommandStats[go] = %+v, want nested go command counted", cmd)
+	}
+	if agg.FileAnalysis == nil || agg.FileAnalysis.Totals.TotalEdits != 1 {
+		t.Fatalf("FileAnalysis = %+v, want one file edit from FileChange item", agg.FileAnalysis)
+	}
+}
+
+func TestParseCodexItemCompletedAttachesToPendingCalls(t *testing.T) {
+	content := `{"timestamp":"2026-12-20T10:00:00Z","type":"session_meta","payload":{"id":"sess-direct","timestamp":"2026-12-20T10:00:00Z","cwd":"/tmp/codex-direct"}}
+{"timestamp":"2026-12-20T10:00:01Z","type":"turn_context","payload":{"cwd":"/tmp/codex-direct","model":"gpt-5.5"}}
+{"timestamp":"2026-12-20T10:00:02Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"call-direct-1","arguments":"{\"cmd\":\"false\"}"}}
+{"timestamp":"2026-12-20T10:00:03Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"call-direct-1","parsed_cmd":[{"type":"unknown","cmd":"false"}],"status":"failed","aggregated_output":"boom","exit_code":2}}}
+{"timestamp":"2026-12-20T10:00:04Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call-direct-1","output":"error text should be ignored"}}
+{"timestamp":"2026-12-20T10:00:05Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"call-ap-1","input":"*** Begin Patch"}}
+{"timestamp":"2026-12-20T10:00:06Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"call-ap-1","status":"completed","stdout":"Success.","changes":{"/tmp/codex-direct/a.go":{"type":"update","unified_diff":"@@ -1 +1 @@\n-a\n+b\n"}}}}}
+{"timestamp":"2026-12-20T10:00:07Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-ap-1","output":"Exit code: 0"}}
+`
+	path := writeCodexRawFixture(t, t.TempDir(), "rollout-direct.jsonl", content)
+
+	agg := newProjectAggregate()
+	parseCodexSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	if stat := agg.ToolStats["exec_command"]; stat == nil || stat.CallCount != 1 || stat.FailureCount != 1 {
+		t.Fatalf("exec_command stat = %+v, want 1 call / 1 failure (no duplicate)", stat)
+	}
+	if stat := agg.ToolStats["apply_patch"]; stat == nil || stat.CallCount != 1 || stat.SuccessCount != 1 {
+		t.Fatalf("apply_patch stat = %+v, want 1 call / 1 success (no duplicate)", stat)
+	}
+	if agg.FailureAnalysis == nil || agg.FailureAnalysis.TotalFailures != 1 || agg.FailureAnalysis.TotalSuspected != 0 {
+		t.Fatalf("FailureAnalysis = %+v, want 1 confirmed / 0 suspected", agg.FailureAnalysis)
+	}
+	if reason := agg.FailureAnalysis.ByReason[0]; reason.Category != "bash" || reason.Reason != "exit_code_2" {
+		t.Fatalf("failure reason = %+v, want bash/exit_code_2", reason)
+	}
+}
+
+func TestParseCodexExecWrapperWithoutChildrenFallback(t *testing.T) {
+	content := `{"timestamp":"2026-12-20T10:00:00Z","type":"session_meta","payload":{"id":"sess-js","timestamp":"2026-12-20T10:00:00Z","cwd":"/tmp/codex-js"}}
+{"timestamp":"2026-12-20T10:00:01Z","type":"turn_context","payload":{"cwd":"/tmp/codex-js","model":"gpt-5.5"}}
+{"timestamp":"2026-12-20T10:00:02Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"call-js-1","input":"text(1+1)"}}
+{"timestamp":"2026-12-20T10:00:03Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-js-1","output":"Script completed"}}
+`
+	path := writeCodexRawFixture(t, t.TempDir(), "rollout-js.jsonl", content)
+
+	agg := newProjectAggregate()
+	parseCodexSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+
+	if stat := agg.ToolStats["exec"]; stat == nil || stat.CallCount != 1 || stat.SuccessCount != 1 {
+		t.Fatalf("exec stat = %+v, want fallback 1 call / 1 success for pure JS exec", stat)
+	}
+}
