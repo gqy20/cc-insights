@@ -10,11 +10,15 @@
 ## [Unreleased]
 
 ### 新增
+- **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
+- **Web 独立页面与首行导航**：总览与「跨渠道对比」拆为独立页面，首行提供导航切换；视图与时间/项目/模型筛选写入 URL query（`view`、`preset`、`project`、`model` 等），切换视图保留筛选；对比页提供项目/模型输入过滤、命令族下拉与「仅可对比分层」视图。
+- **多 provider 接入与新版格式解析补齐**：新增 OpenCode、pi、ZCode、DeepSeek Harness（DSH）等渠道解析，补齐 Codex `.jsonl.zst` / archived sessions / compacted / item_completed / fork 标记、OpenCode SQLite 与 message error、DSH 子代理归并与轮次结局、Claude API 错误记录与 api-request-blob、pi/ZCode/Qoder 新版字段。
 - **Qoder provider 支持**：新增 `--provider qoder`（默认数据目录 `~/.qoder`）。Qoder 的 transcript 是 Claude 兼容 schema，会话、项目、工具调用、结构化失败、任务与技能诊断开箱可用；子代理 transcript 位于 `projects/<slug>/<session>/subagents/agent-*.jsonl`，其可读名字（`Explore` / `general-purpose`）从同级 `.meta.json` 的 `agentType` 补全。Qoder 官方**不下发 token**（实测 transcript 与运行日志的 `input_tokens`/`output_tokens` 恒为 0），因此消耗改用 `credits` 口径展示，上下文压力改用 `usage.context_usage_ratio` 峰值；AppData 下的 `main.sqlite` 作为只读增强层，补充 turn 级 `failed`/`interrupted` 结局与整轮耗时。Linux 平台的状态库路径尚未核实，探测不到时整层静默跳过。
 - **Qoder 模型别名还原真实名称**：transcript 的 `message.model` 是内部别名（`qfmodel`、`smodel`、`qmodel_38max`、`dfmodel`），真名只出现在 `logs/runs/*/qodercli.log`。现在从 `model_config={"key":..,"display_name":..}` 与 `[Routing] Validated model 'x' (Y) from catalog` 两类行解析别名→真名（实测 5 个别名全部命中），`tok`/`sum` 表格、Markdown、JSON 的 `model_name` 字段与 Web 图表、模型筛选下拉同步展示。真名只在渲染边缘套用，聚合 key 与缓存仍是别名——日志随时可能被清掉，用真名聚合会让同一模型在缓存里裂成两个桶；查不到就退回别名，统计口径不变。扫描仅在 provider 为 `qoder`/`all` 时发生（实测 73MB 日志 0.15s，Claude 路径零成本），并按 run 目录从新到旧设字节预算，超预算的日志跳过。
 - **Qoder 估算输入 token**：官方不下发 token，但每条 assistant 记录带 `usage.context_usage_ratio`（该次请求的上下文占用比例），而各模型的输入窗口（`max_input_tokens`）在运行日志的 `model_config` 行与状态库 `chat_model_preferences.context_window` 都有（日志是请求时实际配置、优先；状态库兜底，实测前者 qfmodel=180k/dfmodel=1M，后者清一色 400k 更像 UI 默认）。`tok` 现按"该模型 Σratio×窗口"给出估算输入（`~` 前缀 + 洞察注明口径），输出侧无任何锚点、不做估算。解析层只累加 `context_ratio_sum` 这一原料，乘法在渲染层完成，窗口变化或日志缺失都不会污染缓存统计（CacheVersion 4.24）。
 
 ### 修复
+- **确认失败与疑似失败口径分离**：无结构化错误信号时，工具输出文本命中失败关键词只记 `suspect_*` 疑似失败，不计入确认失败率；`sum` / `err` 的 Top 失败原因只展示确认失败，疑似原因单独展示（`suspected_by_reason`）并可下钻，避免读日志、grep error 等正常调用把失败率拉高。
 - **模型请求数与 token/成本重复计数**：一次 API 响应在 transcript 里被拆成多条 assistant 记录（`thinking`/`text`/`tool_use` 各一条），Claude 还会把同一份 `usage` 原样重复写在这几条记录上（实测 572 个多记录响应中 535 个 usage 完全相同，最多重复 8 次）。此前按记录逐条记账，导致请求数虚高约 2.3 倍、token 与成本虚高约 2.0 倍。现按 `message.id` 去重，`tok`/`sum` 与缓存口径同步修正（实测某机器 `--provider claude -p all` 由 1,919 请求 / 209.0M token 修正为 844 / 103.6M）。无 `message.id` 的记录保持逐条计数。
 - **`-p 7d/30d/90d` 排除当天数据**：时间窗口的 `End` 被归一到"今天 00:00"，当天进行中的会话整段消失（实测 24h 结果集反而大于 30d）。`End` 改为当天 23:59:59。
 - **上下文压缩缺少代价证据**：`system/compact_boundary` 行此前未被采集，现在压缩次数、释放的 token、压缩自身耗时与单次压缩前的上下文峰值都会进入按天快照，可在 `tok` 与 Web 中查看（Claude 与 Qoder 都写这类记录）。

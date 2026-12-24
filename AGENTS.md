@@ -19,6 +19,8 @@ cc-insights 是面向 Claude Code / Codex 的使用诊断工具，不只是统�
 - `go test ./...`：开发时快速运行测试。
 - `make clean`：清理二进制和发布目录。
 - `make release`：构建多平台发布包。
+- `cd web && pnpm dev`：前端开发（Vite 热更新，代理 `/api` 到 Go `:8080`）。
+- `cd web && pnpm build`：前端类型检查并构建产物到 `cmd/insights/static/dist/`。
 
 常用验证命令：`go run ./cmd/insights rec -p 7d -n 3`，`go run ./cmd/insights why -p 7d --reason timeout -n 5`。
 
@@ -30,9 +32,14 @@ Go 文件提交前运行 `gofmt`。新增功能应放在对应领域文件中：
 
 测试使用 Go 标准 `testing` 包，文件命名为 `*_test.go`，与实现文件同目录。新增 CLI 报告、解析逻辑、缓存路径、规则分类和诊断逻辑时，应补充聚焦测试。优先使用已有 fixture 和 helper，不依赖真实 `~/.claude` 或 `~/.codex` 数据目录。提交前至少运行 `go test ./...`；涉及 release、production tags 或前端静态资源时运行 `make test` / `make build`。
 
+## 文档约定
+
+- `docs/roadmap.md` 只记录当前重点、后续方向和暂缓事项，不保留“已完成”清单。
+- 已完成的功能、修复和行为变化及时写入 `CHANGELOG.md` 的 `[Unreleased]` 对应小节（新增 / 改进 / 修复 / 移除），发布时再归档到版本号下。
+
 ## 提交与 PR
 
-提交信息使用简短祈使句，例如 `Add fast diagnostic drilldowns`。每次提交聚焦一个清晰主题。PR 应说明问题、变更摘要、测试结果；涉及 Web 或输出格式时附截图或 CLI 输出；有关联 issue 时一并链接。
+提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org)，格式 `<type>(<scope>): <subject>`，已由 `.pre-commit-config.yaml` 的 commit-msg 钩子强制校验（首次启用需 `pre-commit install --hook-type commit-msg`）。允许的 type：`feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`build`、`ci`、`chore`、`revert`。每次提交聚焦一个清晰主题。PR 应说明问题、变更摘要、测试结果；涉及 Web 或输出格式时附截图或 CLI 输出摘要；有关联 issue 时一并链接。
 
 ## 安全与配置
 
