@@ -66,8 +66,8 @@ func parseCodexSessionFileAggregate(filePath string, tf TimeFilter, agg *Project
 
 // scanCodexRecords 从当前位置逐行解析到 EOF，返回消费的字节数与读取错误。
 // 全量解析与 tail 增量共用此核心。
-func scanCodexRecords(f *os.File, state *codexSessionState, tf TimeFilter, agg *ProjectAggregate) (int64, error) {
-	scanner := newJSONLScanner(f)
+func scanCodexRecords(r io.Reader, state *codexSessionState, tf TimeFilter, agg *ProjectAggregate) (int64, error) {
+	scanner := newJSONLScanner(r)
 	for scanner.Scan() {
 		var record codexRecord
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {

@@ -35,7 +35,8 @@ import (
 // 4.31 Codex 新版 event_msg/item_completed 结构化命令/MCP/文件结果接入。
 // 4.32 命令失败信号补齐：pi/DSH pending 命令归因回写、zcode/opencode 非零退出码计入确认失败、DSH pwsh 归一为 Bash。
 // 4.33 DSH tool/result 顶层 error.name/code 计入确认失败。
-const CacheVersion = "4.33"
+// 4.34 Codex .jsonl.zst 透明解压；缓存新增命令分层 CommandStrata。
+const CacheVersion = "4.34"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
@@ -76,6 +77,8 @@ type CacheFile struct {
 	DailyRuntime        map[string]ProjectFileAggregate            `json:"daily_runtime,omitempty"`
 	DailyProjectRuntime map[string]map[string]ProjectFileAggregate `json:"daily_project_runtime,omitempty"`
 	DailySessionRuntime map[string]map[string]ProjectFileAggregate `json:"daily_session_runtime,omitempty"`
+	// CommandStrata 缓存构建期预聚合的命令分层；查询期只做日期过滤与跨渠道归一。
+	CommandStrata map[string][]CachedCommandStratum `json:"command_strata,omitempty"`
 }
 
 // CacheBuildStats 记录最近一次缓存构建的结构化元数据

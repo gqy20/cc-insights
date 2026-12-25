@@ -175,6 +175,9 @@ func buildCommandCompareReport(tf TimeFilter, preset string, sources []providerC
 // collectCommandStrata 从各渠道缓存的 DailyProjectRuntime 聚合
 // provider × 项目 × 模型 × 命令族 分层；项目路径和模型名做跨渠道归一。
 func collectCommandStrata(tf TimeFilter, sources []providerCommandCache, filter cliCommandCompareFilter) []cliCommandStratum {
+	if commandStrataReady(sources) {
+		return collectCachedCommandStrata(tf, sources, filter)
+	}
 	rangeFilter := TimeRange{}
 	if tf.Start != nil {
 		rangeFilter.Start = *tf.Start
@@ -261,6 +264,11 @@ func collectCommandStrata(tf TimeFilter, sources []providerCommandCache, filter 
 		rows = append(rows, *row)
 	}
 	// 同一 项目/模型/命令族 下按渠道排序，便于横向对比不同智能体。
+	sortCommandStratumRows(rows)
+	return rows
+}
+
+func sortCommandStratumRows(rows []cliCommandStratum) {
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].Project != rows[j].Project {
 			return rows[i].Project < rows[j].Project
@@ -277,6 +285,99 @@ func collectCommandStrata(tf TimeFilter, sources []providerCommandCache, filter 
 		}
 		return rows[i].Provider < rows[j].Provider
 	})
+}
+
+// commandStrataReady 所有 provider cache 都是新版且已写入分层时才走快速路径；
+// 任一旧缓存存在就整体 fallback，避免跨渠道结果口径不一致。
+func commandStrataReady(sources []providerCommandCache) bool {
+	if len(sources) == 0 {
+		return false
+	}
+	for _, source := range sources {
+		if source.Cache == nil || source.Cache.CommandStrata == nil {
+			return false
+		}
+	}
+	return true
+}
+
+func collectCachedCommandStrata(tf TimeFilter, sources []providerCommandCache, filter cliCommandCompareFilter) []cliCommandStratum {
+	rangeFilter := TimeRange{}
+	if tf.Start != nil {
+		rangeFilter.Start = *tf.Start
+	}
+	if tf.End != nil {
+		rangeFilter.End = *tf.End
+	}
+	projectFilter := ""
+	if strings.TrimSpace(filter.Project) != "" {
+		projectFilter = canonicalProjectPath(filter.Project)
+	}
+	modelFilter := strings.TrimSpace(filter.Model)
+	familyFilter := strings.TrimSpace(filter.Family)
+
+	type stratumKey struct {
+		Provider string
+		Project  string
+		Model    string
+		Family   string
+	}
+	acc := make(map[stratumKey]*cliCommandStratum)
+	for _, source := range sources {
+		if source.Cache == nil {
+			continue
+		}
+		provider := string(source.Provider)
+		for date, strata := range source.Cache.CommandStrata {
+			day, err := time.Parse("2006-01-02", date)
+			if err != nil || !rangeFilter.Contains(day) {
+				continue
+			}
+			for _, stat := range strata {
+				canonical := canonicalProjectPath(stat.Project)
+				if projectFilter != "" && !strings.Contains(strings.ToLower(canonical), strings.ToLower(projectFilter)) {
+					continue
+				}
+				model := canonicalCommandModel(stat.Model)
+				if modelFilter != "" && !matchContains(modelFilter, model) && !matchContains(modelFilter, stat.Model) {
+					continue
+				}
+				family := stat.Family
+				if family == "" {
+					family = "other"
+				}
+				if familyFilter != "" && !matchContains(familyFilter, family) {
+					continue
+				}
+				key := stratumKey{Provider: provider, Project: canonical, Model: model, Family: family}
+				row := acc[key]
+				if row == nil {
+					row = &cliCommandStratum{
+						Provider: provider,
+						Project:  canonical,
+						Model:    model,
+						Family:   family,
+					}
+					acc[key] = row
+				}
+				row.CallCount += stat.CallCount
+				row.SuccessCount += stat.SuccessCount
+				row.FailureCount += stat.FailureCount
+				row.MissingResultCount += stat.MissingResultCount
+			}
+		}
+	}
+
+	rows := make([]cliCommandStratum, 0, len(acc))
+	for _, row := range acc {
+		if row.CallCount > 0 {
+			row.FailureRate = float64(row.FailureCount) / float64(row.CallCount) * 100
+			row.ConfidenceLow, row.ConfidenceHigh = wilsonFailureRateCI(row.FailureCount, row.CallCount)
+		}
+		row.LowSample = row.CallCount < minCommandStratumCalls
+		rows = append(rows, *row)
+	}
+	sortCommandStratumRows(rows)
 	return rows
 }
 

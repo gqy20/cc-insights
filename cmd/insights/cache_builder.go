@@ -119,6 +119,8 @@ func (cb *CacheBuilder) BuildFullCache() error {
 		DailyProjectRuntime: make(map[string]map[string]ProjectFileAggregate, len(aggregate.DailyProjectRuntime)),
 		DailySessionRuntime: make(map[string]map[string]ProjectFileAggregate, len(aggregate.DailySessionRuntime)),
 	}
+	// 命令分层在 finalize 后一次性压平；查询期只做日期过滤与跨渠道归一。
+	cache.CommandStrata = buildCommandStrataFromAggregate(aggregate)
 	for date, runtimeAgg := range aggregate.DailyRuntime {
 		if runtimeAgg != nil {
 			cache.DailyRuntime[date] = aggregateToProjectFileAggregateWithDaily(runtimeAgg, false)
@@ -703,12 +705,19 @@ func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fi
 
 // parseCodexSessionFileAggregateFull 全量解析 codex session 文件，返回
 // 消费偏移与续解析状态（供下次 tail 增量）。
+// `.jsonl.zst` 是关闭后的单帧压缩归档：整体解压解析，不支持 tail；
+// 未变化文件仍由 ProjectFileCache 的 size+mtime 复用。
 func parseCodexSessionFileAggregateFull(filePath string, tf TimeFilter, agg *ProjectAggregate) (int64, *SessionTailState) {
-	f, err := os.Open(filePath)
+	reader, err := openCodexRollout(filePath)
 	if err != nil {
+		Warn("Codex rollout 打开失败", "path", filePath, "error", err.Error())
 		return 0, nil
 	}
-	defer f.Close()
+	defer func() {
+		if err := reader.Close(); err != nil {
+			Warn("Codex rollout 关闭失败", "path", filePath, "error", err.Error())
+		}
+	}()
 
 	state := codexSessionState{
 		SessionID:    filePath,
@@ -717,7 +726,7 @@ func parseCodexSessionFileAggregateFull(filePath string, tf TimeFilter, agg *Pro
 		PendingTools: make(map[string]*codexPendingTool),
 	}
 
-	consumed, err := scanCodexRecords(f, &state, tf, agg)
+	consumed, err := scanCodexRecords(reader, &state, tf, agg)
 	if err != nil {
 		Warn("Codex JSONL 文件读取失败", "path", filePath, "error", err.Error())
 		return consumed, snapshotSessionTailState(&state)

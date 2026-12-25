@@ -3,8 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 func TestParseCodexSessionFileAggregate(t *testing.T) {
@@ -81,6 +84,41 @@ func TestParseCodexSessionFileAggregate(t *testing.T) {
 	}
 }
 
+// Codex 关闭后的 rollout 是单帧 zstd；主解析路径必须透明解压。
+func TestParseCodexZstdSessionFile(t *testing.T) {
+	plainPath := writeCodexSessionFixture(t, t.TempDir())
+	compressedPath := strings.TrimSuffix(plainPath, ".jsonl") + ".jsonl.zst"
+	plain, err := os.ReadFile(plainPath)
+	if err != nil {
+		t.Fatalf("read plain fixture: %v", err)
+	}
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatalf("zstd writer: %v", err)
+	}
+	compressed := enc.EncodeAll(plain, nil)
+	if err := enc.Close(); err != nil {
+		t.Fatalf("zstd close: %v", err)
+	}
+	if err := os.WriteFile(compressedPath, compressed, 0644); err != nil {
+		t.Fatalf("write zstd fixture: %v", err)
+	}
+
+	agg := newProjectAggregate()
+	parseCodexSessionFileAggregateFull(compressedPath, TimeFilter{}, agg)
+	agg.finalize()
+
+	if got := agg.DailyActivity["2026-07-03"]; got != 1 {
+		t.Fatalf("DailyActivity = %d, want 1 from compressed rollout", got)
+	}
+	if stat := agg.ProjectStats["/tmp/codex-project"]; stat == nil || stat.MessageCount != 1 {
+		t.Fatalf("ProjectStats = %+v, want one assistant message", stat)
+	}
+	if stat := agg.ToolStats["exec_command"]; stat == nil || stat.CallCount != 3 {
+		t.Fatalf("exec_command stat = %+v, want calls=3", stat)
+	}
+}
+
 func TestBuildFullCacheCodexProvider(t *testing.T) {
 	dataDir := t.TempDir()
 	writeCodexSessionFixture(t, dataDir)
@@ -102,6 +140,16 @@ func TestBuildFullCacheCodexProvider(t *testing.T) {
 	}
 	if stat := cache.ToolStats["exec_command"]; stat == nil || stat.CallCount != 3 {
 		t.Fatalf("cache exec_command stat = %+v, want 3 calls", stat)
+	}
+	var stratum *CachedCommandStratum
+	for _, row := range cache.CommandStrata["2026-07-03"] {
+		if row.Project == "/tmp/codex-project" && row.Family == "test" {
+			stratum = &row
+			break
+		}
+	}
+	if stratum == nil || stratum.CallCount != 1 || stratum.FailureCount != 0 {
+		t.Fatalf("cache command strata = %+v, want one successful test row", cache.CommandStrata)
 	}
 	filtered := cache.QueryByTimeRange(
 		time.Date(2026, 7, 3, 0, 0, 0, 0, time.UTC),
