@@ -12,6 +12,8 @@
 ### 新增
 - **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀并统一大小写，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
 - **Provider 口径矩阵与缺失字段展示**：新增 `ProviderCapabilities`，标注各渠道确认失败信号来源与缓存读/写字段可用性；`tok` CLI、`/api/data`、跨渠道对比接口与 Web 成本/缓存图均展示口径提示，源数据未提供缓存写字段时显示 `—` 而不是 0。
+- **跨渠道命令分层缓存**：provider cache 新增按日期预聚合的 `CommandStrata`；跨渠道对比优先读取分层缓存，只在任一 provider 缓存缺分层时回退日快照聚合，减少切换时间范围时的重复扫描。
+- **Provider cache 预热与 stale-while-revalidate**：Web 启动后后台预热跨渠道对比会用到的渠道缓存；provider 内存缓存缺失但磁盘缓存结构可用时，先返回旧缓存并后台强制刷新，避免活跃大会话解析阻塞首个请求。
 - **命令工具名跨渠道归一**：新增 `canonicalToolName`，将 `bash`、`exec_command`、`shell`、`pwsh`、`powershell`、`cmd` 等命令类工具统一识别为 `Bash`；`why --tool Bash`、Web 工具过滤、失败分类和 `cmd` 诊断样例匹配都会命中规范化后的命令工具。DSH 的 `pwsh` 调用现纳入 Bash 命令统计。
 - **跨渠道提示词数量统计**：新增 `/api/prompt-compare` 与 Web「跨渠道对比」页的提示词面板，按天展示各渠道真人输入数量，区分主会话与 `:sub` 子代理，复用时间/项目过滤；结果使用 10 分钟内存缓存。面板改为手动点击“加载”，首次全渠道原始日志扫描不再自动阻塞跨渠道页面。
 - **跨渠道命令对比结果缓存**：`/api/command-compare` 增加 5 分钟进程内报告缓存，并用 provider cache 指针/版本/规则哈希/构建时间生成指纹；provider 缓存重载、筛选变化或 `force=1` 会重新聚合。实测热态第二次相同请求从约 2.5s 降至约 25ms，强制刷新仍约 2.4s。
@@ -22,6 +24,7 @@
 - **Qoder 估算输入 token**：官方不下发 token，但每条 assistant 记录带 `usage.context_usage_ratio`（该次请求的上下文占用比例），而各模型的输入窗口（`max_input_tokens`）在运行日志的 `model_config` 行与状态库 `chat_model_preferences.context_window` 都有（日志是请求时实际配置、优先；状态库兜底，实测前者 qfmodel=180k/dfmodel=1M，后者清一色 400k 更像 UI 默认）。`tok` 现按"该模型 Σratio×窗口"给出估算输入（`~` 前缀 + 洞察注明口径），输出侧无任何锚点、不做估算。解析层只累加 `context_ratio_sum` 这一原料，乘法在渲染层完成，窗口变化或日志缺失都不会污染缓存统计（CacheVersion 4.24）。
 
 ### 修复
+- **Codex `.jsonl.zst` 归档未解析**：主解析路径此前直接把单帧 zstd 归档当普通 JSONL 读取，导致大量关闭后的 Codex 会话没有进入统计。现在 rollout reader 会透明解压；归档按不可变文件全量解析，未变化文件仍按 `size+mtime` 复用。
 - **pi/DSH 命令失败未归因到命令族**：`recordPiToolCall` 调用 `recordStructuredToolInputLocked` 后未把解析出的 `CommandName` / `ChainCommands` 回写到 pending 调用，导致工具结果只计入 tool 统计，`BashCommandStats` 的失败/missing 结果长期为 0。现同步回写 pending，pi 与 DSH 的命令族分层可正确累计失败结果。
 - **ZCode 非零退出码被当作成功**：新版 ZCode 会把 Bash 非零退出码记成 `status=completed` + `tool_usage.exit_code != 0`，此前 parser 只看 `status=error`，命令失败率被低估。现在 completed + 非零 exit_code 也按 `bash/exit_code_N` 计入确认失败。
 - **OpenCode Bash 非零退出码被当作成功**：`status=completed` 但 `state.metadata.exit != 0` 的 Bash 结果此前只可能进入疑似失败路径；现在直接按 `bash/exit_code_N` 计入确认失败。

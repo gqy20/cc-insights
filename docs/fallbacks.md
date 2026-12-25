@@ -120,7 +120,11 @@ transcript 里的 `message.model` 是内部别名（`qfmodel`、`smodel` 等）�
 
 ## 跨渠道对比缓存
 
+provider cache 会在构建期把每日项目 runtime 压平成 `CommandStrata`（日期 → 项目 × 模型 × 命令族计数）。跨渠道对比优先读取该分层；任一 provider cache 缺少分层时整体回退到日快照聚合，避免新旧缓存口径混合。
+
 `/api/command-compare` 在 provider cache 之上增加 5 分钟进程内报告缓存。缓存 key 包含数据目录、provider、时间范围、项目、模型和命令族；缓存值同时记录 provider cache 指纹（指针、版本、Bash 规则哈希、构建 ID、数据目录与最后更新时间）。provider 缓存重载后指纹变化，旧报告自动失效；`force=1` 可跳过报告缓存重新聚合。
+
+Web 启动后会后台预热跨渠道对比使用的 provider cache。provider 内存缓存缺失但磁盘缓存结构可用时，先返回旧缓存并后台强制刷新（stale-while-revalidate）；后台刷新期间后续请求继续使用旧缓存，刷新失败时保留旧缓存并允许再次触发。
 
 ## 跨渠道提示词统计
 
