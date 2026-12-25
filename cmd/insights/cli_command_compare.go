@@ -103,14 +103,32 @@ func buildCommandCompareReportFromConfig(config Config, tf TimeFilter, preset st
 	})
 }
 
+type commandCompareSources struct {
+	list       []providerCommandCache
+	included   []string
+	skipped    []string
+	generation string
+}
+
 func buildCommandCompareReportWithLoader(config Config, tf TimeFilter, preset string, filter cliCommandCompareFilter, load commandCacheLoader) (*cliCommandCompareReport, error) {
-	providers, err := commandCompareProviders(config)
+	sources, err := loadCommandCompareSources(config, load)
 	if err != nil {
 		return nil, err
 	}
-	sources := make([]providerCommandCache, 0, len(providers))
-	included := make([]string, 0, len(providers))
-	skipped := make([]string, 0)
+	return buildCommandCompareReport(tf, preset, sources.list, sources.included, sources.skipped, filter), nil
+}
+
+func loadCommandCompareSources(config Config, load commandCacheLoader) (commandCompareSources, error) {
+	providers, err := commandCompareProviders(config)
+	if err != nil {
+		return commandCompareSources{}, err
+	}
+	sources := commandCompareSources{
+		list:     make([]providerCommandCache, 0, len(providers)),
+		included: make([]string, 0, len(providers)),
+		skipped:  make([]string, 0),
+	}
+	generation := strings.Builder{}
 	for _, provider := range providers {
 		sub := config
 		sub.Provider = provider
@@ -118,20 +136,22 @@ func buildCommandCompareReportWithLoader(config Config, tf TimeFilter, preset st
 			sub.DataDir = defaultDataDirForProvider(provider)
 			sub.DataDirExplicit = false
 			if _, err := os.Stat(sub.DataDir); err != nil {
-				skipped = append(skipped, string(provider))
+				sources.skipped = append(sources.skipped, string(provider))
 				continue
 			}
 		}
 		cache, err := load(sub)
 		if err != nil || cache == nil {
 			Warn("命令分层对比跳过 provider", "provider", string(provider), "error", fmt.Sprint(err))
-			skipped = append(skipped, string(provider))
+			sources.skipped = append(sources.skipped, string(provider))
 			continue
 		}
-		sources = append(sources, providerCommandCache{Provider: provider, Cache: cache})
-		included = append(included, string(provider))
+		sources.list = append(sources.list, providerCommandCache{Provider: provider, Cache: cache})
+		sources.included = append(sources.included, string(provider))
+		fmt.Fprintf(&generation, "%s|%p|%s|%s|%s|%d|", provider, cache, cache.Version, cache.BashRulesHash, cache.BuildID, cache.LastUpdate.UnixNano())
 	}
-	return buildCommandCompareReport(tf, preset, sources, included, skipped, filter), nil
+	sources.generation = generation.String()
+	return sources, nil
 }
 
 func buildCommandCompareReport(tf TimeFilter, preset string, sources []providerCommandCache, included, skipped []string, filter cliCommandCompareFilter) *cliCommandCompareReport {

@@ -118,9 +118,13 @@ transcript 里的 `message.model` 是内部别名（`qfmodel`、`smodel` 等）�
 
 跨渠道命令对比还会使用统一归一规则：命令工具名通过 `canonicalToolName` 归一，模型名去除 `provider/` 前缀并统一大小写，项目路径统一盘符、WSL、Git Bash 与 UNC 形态。归一只影响对比 key，不改写原始日志。
 
+## 跨渠道对比缓存
+
+`/api/command-compare` 在 provider cache 之上增加 5 分钟进程内报告缓存。缓存 key 包含数据目录、provider、时间范围、项目、模型和命令族；缓存值同时记录 provider cache 指纹（指针、版本、Bash 规则哈希、构建 ID、数据目录与最后更新时间）。provider 缓存重载后指纹变化，旧报告自动失效；`force=1` 可跳过报告缓存重新聚合。
+
 ## 跨渠道提示词统计
 
-`/api/prompt-compare` 不进入磁盘缓存，而是直接按渠道扫描会话日志。文件 mtime 早于时间范围起点时跳过；SQLite 来源按 `time_created` 查询过滤。Web 面板首次扫描会延迟自动开始，并提供 10 分钟内存缓存；`force=1` 可跳过内存缓存重新扫描。渠道目录缺失或某个 provider 扫描失败时跳过该渠道，不影响其他渠道汇总。
+`/api/prompt-compare` 不进入磁盘缓存，而是直接按渠道扫描会话日志。文件 mtime 早于时间范围起点时跳过；SQLite 来源按 `time_created` 查询过滤。Web 面板默认不自动扫描，用户点击“加载”后请求接口，并提供 10 分钟内存缓存；`force=1` 可跳过内存缓存重新扫描。渠道目录缺失或某个 provider 扫描失败时跳过该渠道，不影响其他渠道汇总。
 
 ## 记录级容错
 

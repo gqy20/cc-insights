@@ -247,6 +247,39 @@ func TestCommandCompareEmptyReport(t *testing.T) {
 	}
 }
 
+func TestLoadCommandCompareSourcesGeneration(t *testing.T) {
+	cache := &CacheFile{
+		Provider:      string(ProviderClaude),
+		DataDir:       "C:/data",
+		Version:       CacheVersion,
+		BashRulesHash: "rules",
+		LastUpdate:    time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC),
+	}
+	config := Config{Provider: ProviderClaude, ProviderExplicit: true, DataDir: "C:/data", DataDirExplicit: true}
+	loaded := 0
+	loader := func(Config) (*CacheFile, error) {
+		loaded++
+		return cache, nil
+	}
+	first, err := loadCommandCompareSources(config, loader)
+	if err != nil {
+		t.Fatalf("load sources: %v", err)
+	}
+	second, err := loadCommandCompareSources(config, loader)
+	if err != nil {
+		t.Fatalf("reload sources: %v", err)
+	}
+	if loaded != 2 {
+		t.Fatalf("loader calls=%d, want 2", loaded)
+	}
+	if len(first.included) != 1 || first.included[0] != string(ProviderClaude) {
+		t.Fatalf("sources=%+v", first)
+	}
+	if first.generation != second.generation {
+		t.Fatalf("generation unstable:\n%s\n%s", first.generation, second.generation)
+	}
+}
+
 func TestBuildCommandCompareReportWithLoader(t *testing.T) {
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)

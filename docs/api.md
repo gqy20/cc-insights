@@ -88,6 +88,7 @@ GET /api/detail/tokens?preset=7d&project=cc-insights
 GET /api/detail/sessions?preset=7d&session=<id>
 GET /api/detail/tools?preset=7d&tool=Bash
 GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
+GET /api/command-compare?preset=30d&force=1
 GET /api/prompt-compare?preset=24h&project=8bit
 GET /api/timeline?preset=all
 ```
@@ -117,8 +118,9 @@ GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
 - `strata`：分层数组，每项包含 `provider`、`project`、`model`、`family`、`call_count`、`failure_count`、`missing_result_count`、`failure_rate`、`failure_rate_ci_low`、`failure_rate_ci_high`、`low_sample`。
 - `provider_capabilities`：各渠道确认失败信号和缓存字段口径，前端可用于 tooltip 与缺失字段展示。
 - `insights`：样本量、最高失败率分层和口径待核验提示。
+- `force=1`：跳过 5 分钟命令对比报告缓存，重新聚合全部 provider。
 
-失败率口径为确认失败 / 调用数；疑似文本失败不计入失败率，missing 单独展示。
+失败率口径为确认失败 / 调用数；疑似文本失败不计入失败率，missing 单独展示。后端会用 provider cache 指针、版本、规则哈希和构建时间生成指纹；provider 缓存重载后旧报告自动失效。命中缓存时 `meta.source` 为 `command-compare-cache`。
 
 ### GET /api/prompt-compare
 
@@ -137,7 +139,7 @@ GET /api/prompt-compare?preset=30d&force=1
 - `daily`：按本地日期升序给出每日总数与各渠道计数；`counts` 同样区分主会话与 `:sub` 子代理。
 - `force=1`：跳过短时内存缓存，重新扫描全部渠道日志。
 
-首次跨全渠道扫描可能较慢，前端面板默认延迟自动加载并提供刷新按钮。
+首次跨全渠道扫描可能较慢，前端面板默认不自动请求，需点击“加载”；结果缓存命中后刷新很快。
 
 ## Provider 差异
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useCommandCompare } from '@/api/hooks'
 import { useFilters } from '@/hooks/useFilters'
 import type { CommandCompareStratum } from '@/api/types'
@@ -30,9 +30,15 @@ const MAX_ROWS = 300
 
 export function CommandComparePanel() {
   const [filters] = useFilters()
-  const q = useCommandCompare(filters)
+  const filterKey = `${filters.preset}|${filters.start ?? ''}|${filters.end ?? ''}|${filters.project ?? ''}|${filters.model ?? ''}`
+  const [nonce, setNonce] = useState(0)
+  const q = useCommandCompare(filters, true, nonce, nonce > 0)
   const [family, setFamily] = useState('')
   const [onlyComparable, setOnlyComparable] = useState(true)
+
+  useEffect(() => {
+    setNonce(0)
+  }, [filterKey])
 
   const rows = q.data?.strata ?? []
   const families = useMemo(
@@ -67,6 +73,14 @@ export function CommandComparePanel() {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setNonce((n) => n + 1)}
+            disabled={q.isFetching}
+          >
+            刷新
+          </Button>
           {(q.data?.providers ?? []).map((provider) => {
             const cap = capabilityByProvider.get(provider)
             return (

@@ -104,16 +104,18 @@ export function useDetail(kind: DetailKind | null, filters: Filters) {
 }
 
 // /api/command-compare —— 跨渠道命令失败率分层（固定比较全部渠道，不使用顶部 provider 选择）
-export function useCommandCompare(filters: Filters) {
+export function useCommandCompare(filters: Filters, enabled = true, nonce = 0, force = false) {
   const p = new URLSearchParams()
   p.set('preset', filters.preset)
   for (const key of ['start', 'end', 'project', 'model'] as const) {
     const v = filters[key]
     if (v) p.set(key, v)
   }
+  if (force) p.set('force', '1')
   const query = p.toString()
   return useQuery({
-    queryKey: ['command-compare', query],
+    enabled,
+    queryKey: ['command-compare', query, nonce],
     queryFn: async (): Promise<CommandCompareReport> => {
       const r = await getJSON<InteractiveResponse<CommandCompareReport>>(
         `${BASE}/command-compare?${query}`,
@@ -133,11 +135,10 @@ export function usePromptCompare(filters: Filters, enabled = true, nonce = 0, fo
     if (v) p.set(key, v)
   }
   if (force) p.set('force', '1')
-  if (nonce > 0) p.set('nonce', String(nonce))
   const query = p.toString()
   return useQuery({
     enabled,
-    queryKey: ['prompt-compare', query],
+    queryKey: ['prompt-compare', query, nonce],
     queryFn: async (): Promise<PromptCompareReport> => {
       const r = await getJSON<InteractiveResponse<PromptCompareReport>>(
         `${BASE}/prompt-compare?${query}`,

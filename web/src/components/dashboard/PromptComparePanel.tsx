@@ -96,14 +96,11 @@ export function PromptComparePanel() {
   useEffect(() => {
     setEnabled(false)
     setNonce(0)
-    const id = window.setTimeout(() => setEnabled(true), 500)
-    return () => window.clearTimeout(id)
   }, [filterKey])
 
-  const reload = () => {
-    setEnabled(false)
+  const load = () => {
     setNonce((n) => n + 1)
-    window.setTimeout(() => setEnabled(true), 50)
+    setEnabled(true)
   }
 
   const chartData = useMemo(
@@ -131,17 +128,22 @@ export function PromptComparePanel() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">
-            {q.data ? `${q.data.total.toLocaleString()} 条` : '...'}
+            {q.data ? `${q.data.total.toLocaleString()} 条` : '未加载'}
           </span>
-          <Button size="sm" variant="ghost" onClick={reload} disabled={!enabled && !q.data}>
-            刷新
+          <Button
+            size="sm"
+            variant={q.data ? 'ghost' : 'default'}
+            onClick={load}
+            disabled={q.isFetching}
+          >
+            {q.data ? '刷新' : '加载'}
           </Button>
         </div>
       </CardHeader>
       <CardContent className="p-4">
-        {!enabled && !q.data ? (
+        {!enabled ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            提示词统计会自动开始；首次跨全渠道扫描可能需要 1-2 分钟。
+            提示词统计需要扫描原始会话日志；点击右上角“加载”开始。
           </div>
         ) : q.isLoading ? (
           <Skeleton className="h-[220px] w-full rounded-lg" />
