@@ -88,6 +88,7 @@ GET /api/detail/tokens?preset=7d&project=cc-insights
 GET /api/detail/sessions?preset=7d&session=<id>
 GET /api/detail/tools?preset=7d&tool=Bash
 GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
+GET /api/prompt-compare?preset=24h&project=8bit
 GET /api/timeline?preset=all
 ```
 
@@ -118,6 +119,25 @@ GET /api/command-compare?preset=30d&project=8bit&model=GLM-5.4&family=test
 - `insights`：样本量、最高失败率分层和口径待核验提示。
 
 失败率口径为确认失败 / 调用数；疑似文本失败不计入失败率，missing 单独展示。
+
+### GET /api/prompt-compare
+
+返回跨渠道人类提示词数量，Web「跨渠道对比」页的提示词面板使用此接口。该接口固定扫描全部渠道，不跟随总览页 provider；支持当前时间范围和项目过滤。
+
+```
+GET /api/prompt-compare?preset=24h&project=8bit
+GET /api/prompt-compare?preset=30d&force=1
+```
+
+**响应字段：**
+
+- `total`：时间范围内人类提示词总数，含子代理来源。
+- `latest_date` / `latest_count`：有记录的最新本地日期和总数，含子代理来源。
+- `channels`：按渠道和子代理来源汇总；子代理以 `:sub` 后缀区分，例如 `claude`、`dsh:sub`。
+- `daily`：按本地日期升序给出每日总数与各渠道计数；`counts` 同样区分主会话与 `:sub` 子代理。
+- `force=1`：跳过短时内存缓存，重新扫描全部渠道日志。
+
+首次跨全渠道扫描可能较慢，前端面板默认延迟自动加载并提供刷新按钮。
 
 ## Provider 差异
 

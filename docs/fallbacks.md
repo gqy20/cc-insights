@@ -118,6 +118,10 @@ transcript 里的 `message.model` 是内部别名（`qfmodel`、`smodel` 等）�
 
 跨渠道命令对比还会使用统一归一规则：命令工具名通过 `canonicalToolName` 归一，模型名去除 `provider/` 前缀并统一大小写，项目路径统一盘符、WSL、Git Bash 与 UNC 形态。归一只影响对比 key，不改写原始日志。
 
+## 跨渠道提示词统计
+
+`/api/prompt-compare` 不进入磁盘缓存，而是直接按渠道扫描会话日志。文件 mtime 早于时间范围起点时跳过；SQLite 来源按 `time_created` 查询过滤。Web 面板首次扫描会延迟自动开始，并提供 10 分钟内存缓存；`force=1` 可跳过内存缓存重新扫描。渠道目录缺失或某个 provider 扫描失败时跳过该渠道，不影响其他渠道汇总。
+
 ## 记录级容错
 
 解析 JSONL 时应遵循：

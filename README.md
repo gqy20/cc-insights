@@ -239,6 +239,7 @@ cc-insights rec -p 30d --id performance.slowest_call -j
 - 每日活动 / 会话趋势（折线）、项目活跃度排名、星期与工作时段分布（柱状）
 - Slash Commands 使用、模型使用分析（含 Token）
 - 诊断建议卡（severity + 证据 + 动作）与证据下钻面板（失败 / 命令 / Token / Session / 工具 5 个 tab）
+- 跨渠道提示词数量面板：按天统计各渠道真人输入，区分主会话与子代理，支持时间/项目过滤和手动刷新
 - 跨渠道命令失败率对比页：provider × 项目 × 模型 × 命令族，含 Wilson 95% CI、missing 与 low_sample 标记
 - 时间范围快捷预设 + 自定义；模型 / 工具 / 原因 / 项目 / Session 多维联动
 - Provider-aware 运行时面板：Claude Code 展示 hooks / skills / task 文件信号；Codex 展示 hook trace 与 `update_plan` 步骤，并隐藏没有可靠数据来源的 Skill / Agent 空卡片
