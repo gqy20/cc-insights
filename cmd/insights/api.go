@@ -21,9 +21,14 @@ type APIResponse struct {
 
 var providerCachePool = struct {
 	sync.RWMutex
-	items   map[string]*CacheFile
-	loading map[string]*providerCacheLoad
-}{items: make(map[string]*CacheFile), loading: make(map[string]*providerCacheLoad)}
+	items      map[string]*CacheFile
+	loading    map[string]*providerCacheLoad
+	refreshing map[string]bool
+}{
+	items:      make(map[string]*CacheFile),
+	loading:    make(map[string]*providerCacheLoad),
+	refreshing: make(map[string]bool),
+}
 
 type providerCacheLoad struct {
 	done  chan struct{}
@@ -693,12 +698,29 @@ func providerCacheForConfig(config Config, force bool) (*CacheFile, error) {
 		providerCachePool.Unlock()
 		return cached, err
 	}
-	if loading := providerCachePool.loading[key]; loading != nil {
+	// 磁盘缓存结构仍可用时，先把旧缓存交给请求，再后台强制刷新；
+	// 避免活跃大会话重建阻塞首次 API 响应。
+	if !force && cached == nil {
+		if stale, ok := loadStaleProviderCache(config, provider); ok {
+			providerCachePool.items[key] = stale
+			startRefresh := !providerCachePool.refreshing[key] && providerCachePool.loading[key] == nil
+			if startRefresh {
+				providerCachePool.refreshing[key] = true
+			}
+			providerCachePool.Unlock()
+			if startRefresh {
+				go refreshProviderCacheAsync(key, config)
+			}
+			return stale, nil
+		}
+	}
+	loading := providerCachePool.loading[key]
+	if loading != nil {
 		providerCachePool.Unlock()
 		<-loading.done
 		return loading.cache, loading.err
 	}
-	loading := &providerCacheLoad{done: make(chan struct{})}
+	loading = &providerCacheLoad{done: make(chan struct{})}
 	providerCachePool.loading[key] = loading
 	providerCachePool.Unlock()
 
@@ -713,6 +735,48 @@ func providerCacheForConfig(config Config, force bool) (*CacheFile, error) {
 	close(loading.done)
 	providerCachePool.Unlock()
 	return cache, err
+}
+
+// loadStaleProviderCache 加载结构仍匹配的磁盘缓存；不检查数据新鲜度，
+// 供 provider cache 后台刷新前的 stale-while-revalidate 使用。
+func loadStaleProviderCache(config Config, provider Provider) (*CacheFile, bool) {
+	cache, err := LoadCacheFile(cachePathForConfig(config))
+	if err != nil {
+		return nil, false
+	}
+	if cache.Version != CacheVersion ||
+		cache.Provider != string(provider) ||
+		(cache.DataDir != "" && cache.DataDir != config.DataDir) {
+		return nil, false
+	}
+	rulesHash, err := currentBashRulesHash()
+	if err != nil || cache.BashRulesHash != rulesHash {
+		return nil, false
+	}
+	return cache, true
+}
+
+func refreshProviderCacheAsync(key string, config Config) {
+	cache, err := refreshCacheForConfig(config, true)
+	providerCachePool.Lock()
+	if err != nil {
+		Warn("provider cache 后台刷新失败", "provider", string(config.Provider), "error", err.Error())
+	} else if cache != nil {
+		providerCachePool.items[key] = cache
+	}
+	delete(providerCachePool.refreshing, key)
+	providerCachePool.Unlock()
+}
+
+// prewarmProviderCaches 后台预热跨渠道对比会使用的全部 provider cache。
+func prewarmProviderCaches(config Config) {
+	go func() {
+		if _, err := loadCommandCompareSources(config, func(sub Config) (*CacheFile, error) {
+			return providerCacheForConfig(sub, false)
+		}); err != nil {
+			Warn("provider cache 预热失败", "error", err.Error())
+		}
+	}()
 }
 
 func reusableProviderCache(cache *CacheFile, provider Provider, force bool) (bool, error) {

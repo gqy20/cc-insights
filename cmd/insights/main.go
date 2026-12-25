@@ -80,6 +80,8 @@ func runWebServer() error {
 		"url", "http://localhost"+cfg.ListenAddr,
 		"dashboard", "http://localhost"+cfg.ListenAddr+"/dashboard",
 	)
+	// 后台预热跨渠道对比使用的 provider cache，避免首个 API 请求触发全量冷加载。
+	prewarmProviderCaches(cfg)
 	// 枚举局域网/Tailscale/ZeroTier 等外部可达地址，方便分享给同网段或 overlay 内的设备。
 	for _, u := range accessibleDashboardURLs(cfg.ListenAddr) {
 		Info("可访问地址", u.Iface, u.URL)
