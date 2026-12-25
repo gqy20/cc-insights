@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useCommandCompare } from '@/api/hooks'
 import { useFilters } from '@/hooks/useFilters'
 import type { CommandCompareStratum } from '@/api/types'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -59,29 +59,29 @@ export function CommandComparePanel() {
 
   return (
     <Card>
-      <CardHeader className="border-b pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle className="text-base">跨渠道命令失败率对比</CardTitle>
-            <CardDescription className="mt-1">
-              同一项目、同一模型、同一命令族下横向比较各智能体的确认失败率。此面板固定比较全部渠道，不受总览页渠道选择影响；使用上方项目/模型过滤与右上角时间范围缩小范围。
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(q.data?.providers ?? []).map((provider) => {
-              const cap = capabilityByProvider.get(provider)
-              return (
-                <Badge
-                  key={provider}
-                  variant="secondary"
-                  className="font-mono"
-                  title={cap ? `确认失败信号: ${cap.confirmed_failure_signal}${cap.failure_note ? `；${cap.failure_note}` : ''}${cap.cache_note ? `；${cap.cache_note}` : ''}` : undefined}
-                >
-                  {providerLabel(provider)}
-                </Badge>
-              )
-            })}
-          </div>
+      <CardHeader className="flex-row flex-nowrap items-center justify-between gap-3 space-y-0 border-b py-3">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <CardTitle className="shrink-0 text-base">跨渠道命令失败率</CardTitle>
+          <span className="truncate text-xs text-muted-foreground">
+            同项目 × 同模型 × 同命令族，横向比较确认失败率。
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {(q.data?.providers ?? []).map((provider) => {
+            const cap = capabilityByProvider.get(provider)
+            return (
+              <Badge
+                key={provider}
+                variant={cap?.failure_note ? 'warning' : 'secondary'}
+                className="font-mono"
+                title={cap
+                  ? `确认失败信号：${cap.confirmed_failure_signal}${cap.failure_note ? `；${cap.failure_note}` : ''}`
+                  : undefined}
+              >
+                {providerLabel(provider)}
+              </Badge>
+            )
+          })}
         </div>
       </CardHeader>
       <CardContent className="p-4">
@@ -149,7 +149,7 @@ export function CommandComparePanel() {
                     {rows.length === 0
                       ? '当前时间范围内没有命令分层数据。'
                       : onlyComparable
-                        ? '当前筛选下没有跨渠道可对比的命令分层（需要同一项目、模型、命令族至少覆盖两个渠道）。可放宽顶部项目/模型过滤，或关闭「仅可对比分层」。'
+                        ? '当前筛选下没有跨渠道可对比分层。请放宽项目/模型过滤，或关闭「仅可对比分层」。'
                         : '没有符合当前命令族筛选的分层。'}
                   </td>
                 </tr>
@@ -212,21 +212,6 @@ export function CommandComparePanel() {
               <li key={i}>· {line}</li>
             ))}
           </ul>
-        )}
-
-        {capabilities.length > 0 && (
-          <details className="mt-3 text-xs text-muted-foreground">
-            <summary className="cursor-pointer select-none">已纳入渠道的统计口径</summary>
-            <ul className="mt-2 space-y-1">
-              {capabilities.map((cap) => (
-                <li key={cap.provider}>
-                  · {providerLabel(cap.provider)}：确认失败信号 = <span className="font-mono">{cap.confirmed_failure_signal}</span>
-                  {cap.failure_note ? `；${cap.failure_note}` : ''}
-                  {cap.cache_note ? `；${cap.cache_note}` : ''}
-                </li>
-              ))}
-            </ul>
-          </details>
         )}
       </CardContent>
     </Card>

@@ -268,11 +268,28 @@ func humanTextParts(parts []textPart) string {
 
 // --- Claude Code / Qoder（Claude 兼容 transcript）---
 
+// filterHumanFiles 跳过时间范围开始前就不再修改的会话文件。append-only 会话里，
+// 早于范围的记录最终仍会被逐条时间过滤，文件 mtime 只用于减少冷数据扫描。
+func filterHumanFiles(files []projectFileInfo, tf TimeFilter) []projectFileInfo {
+	if tf.Start == nil || len(files) == 0 {
+		return files
+	}
+	out := make([]projectFileInfo, 0, len(files))
+	for _, info := range files {
+		if info.ModTime > 0 && time.Unix(info.ModTime, 0).Before(*tf.Start) {
+			continue
+		}
+		out = append(out, info)
+	}
+	return out
+}
+
 func collectClaudeHumanMessages(dataDir string, tf TimeFilter, provider Provider) []humanMessage {
 	files, err := listLogFileInfos(provider, dataDir)
 	if err != nil {
 		return nil
 	}
+	files = filterHumanFiles(files, tf)
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(provider), tf
 		f, err := os.Open(path)
@@ -357,6 +374,7 @@ func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	if err != nil {
 		return nil
 	}
+	files = filterHumanFiles(files, tf)
 	agentThreads := agentCreatedThreads(dataDir)
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderCodex), tf
@@ -440,6 +458,7 @@ func collectPiHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	if err != nil {
 		return nil
 	}
+	files = filterHumanFiles(files, tf)
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderPi), tf
 		c.startSession("", filepath.Base(path))
@@ -471,6 +490,7 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	if err != nil {
 		return nil
 	}
+	files = filterHumanFiles(files, tf)
 	return collectSessionFiles(files, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderDsh), tf
 		c.startSession("", filepath.Base(filepath.Dir(path)))

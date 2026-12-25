@@ -31,6 +31,7 @@ import { RuntimeToolsChart } from '@/components/charts/RuntimeToolsChart'
 import { TopFilterBar } from '@/components/dashboard/TopFilterBar'
 import { DiagnosticList } from '@/components/dashboard/DiagnosticList'
 import { CommandComparePanel } from '@/components/dashboard/CommandComparePanel'
+import { PromptComparePanel } from '@/components/dashboard/PromptComparePanel'
 import { CompareFilterBar } from '@/components/dashboard/CompareFilterBar'
 import { DrilldownPanel } from '@/components/dashboard/DrilldownPanel'
 import { ThemeToggle } from '@/components/dashboard/ThemeToggle'
@@ -265,6 +266,9 @@ function App() {
             <div className="mt-4">
               <CompareFilterBar />
             </div>
+            <section className="mt-4">
+              <PromptComparePanel />
+            </section>
             <section className="mt-4">
               <CommandComparePanel />
             </section>

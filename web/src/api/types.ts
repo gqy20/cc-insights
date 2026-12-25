@@ -437,6 +437,27 @@ export interface TimelineData {
 }
 
 // 前端 filter（驱动所有 Query，见 hooks/useFilters.ts）
+// /api/prompt-compare —— 跨渠道人类提示词数量
+export interface PromptCompareChannel {
+  provider: string
+  count: number
+}
+export interface PromptCompareDay {
+  date: string
+  total: number
+  counts: Record<string, number>
+}
+export interface PromptCompareReport {
+  time_range: TimeRange
+  filter: { project?: string }
+  total: number
+  latest_date?: string
+  latest_count: number
+  channels: PromptCompareChannel[]
+  daily: PromptCompareDay[]
+  insights: string[]
+}
+
 // /api/command-compare —— 跨渠道命令失败率分层
 export interface CommandCompareFilter {
   project?: string

@@ -11,6 +11,7 @@ import type {
   InteractiveResponse,
   ApiResponse,
   CommandCompareReport,
+  PromptCompareReport,
 } from './types'
 
 const BASE = '/api'
@@ -118,6 +119,30 @@ export function useCommandCompare(filters: Filters) {
         `${BASE}/command-compare?${query}`,
       )
       if (!r.success || !r.data) throw new Error(r.error || 'command-compare failed')
+      return r.data
+    },
+  })
+}
+
+// /api/prompt-compare —— 跨渠道人类提示词数量（固定全部渠道）
+export function usePromptCompare(filters: Filters, enabled = true, nonce = 0, force = false) {
+  const p = new URLSearchParams()
+  p.set('preset', filters.preset)
+  for (const key of ['start', 'end', 'project'] as const) {
+    const v = filters[key]
+    if (v) p.set(key, v)
+  }
+  if (force) p.set('force', '1')
+  if (nonce > 0) p.set('nonce', String(nonce))
+  const query = p.toString()
+  return useQuery({
+    enabled,
+    queryKey: ['prompt-compare', query],
+    queryFn: async (): Promise<PromptCompareReport> => {
+      const r = await getJSON<InteractiveResponse<PromptCompareReport>>(
+        `${BASE}/prompt-compare?${query}`,
+      )
+      if (!r.success || !r.data) throw new Error(r.error || 'prompt-compare failed')
       return r.data
     },
   })
