@@ -24,6 +24,9 @@
 - **Qoder 估算输入 token**：官方不下发 token，但每条 assistant 记录带 `usage.context_usage_ratio`（该次请求的上下文占用比例），而各模型的输入窗口（`max_input_tokens`）在运行日志的 `model_config` 行与状态库 `chat_model_preferences.context_window` 都有（日志是请求时实际配置、优先；状态库兜底，实测前者 qfmodel=180k/dfmodel=1M，后者清一色 400k 更像 UI 默认）。`tok` 现按"该模型 Σratio×窗口"给出估算输入（`~` 前缀 + 洞察注明口径），输出侧无任何锚点、不做估算。解析层只累加 `context_ratio_sum` 这一原料，乘法在渲染层完成，窗口变化或日志缺失都不会污染缓存统计（CacheVersion 4.24）。
 
 ### 修复
+
+- 补记 DSH PTC 子调用，按调用 ID 去重并关联结果，识别结构化退出码。统计时跳过固定的静默 Git 环境清理前缀。
+- 复合命令失败无法定位时单列未归因次数，独立 rg 无输出且退出码为 1 时按无匹配处理。缓存升级至 4.35，首次查询需重建。
 - **Codex `.jsonl.zst` 归档未解析**：主解析路径此前直接把单帧 zstd 归档当普通 JSONL 读取，导致大量关闭后的 Codex 会话没有进入统计。现在 rollout reader 会透明解压；归档按不可变文件全量解析，未变化文件仍按 `size+mtime` 复用。
 - **pi/DSH 命令失败未归因到命令族**：`recordPiToolCall` 调用 `recordStructuredToolInputLocked` 后未把解析出的 `CommandName` / `ChainCommands` 回写到 pending 调用，导致工具结果只计入 tool 统计，`BashCommandStats` 的失败/missing 结果长期为 0。现同步回写 pending，pi 与 DSH 的命令族分层可正确累计失败结果。
 - **ZCode 非零退出码被当作成功**：新版 ZCode 会把 Bash 非零退出码记成 `status=completed` + `tool_usage.exit_code != 0`，此前 parser 只看 `status=error`，命令失败率被低估。现在 completed + 非零 exit_code 也按 `bash/exit_code_N` 计入确认失败。

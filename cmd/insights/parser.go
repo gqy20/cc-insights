@@ -82,6 +82,9 @@ func parseToolResults(record ProjectRecord, timestamp time.Time, projectName str
 		dailySessionAgg := ensureDailySessionRuntimeAggregate(agg, dateKey, call.SessionID)
 
 		classification := classifyToolResult(call.Tool, content)
+		if content.IsError && rgNoMatch(call, nil, toolResultText(content.Content)) {
+			classification = toolFailureClassification{}
+		}
 		preview := toolResultPreview(content.Content)
 
 		// M5: compute duration and result size

@@ -416,6 +416,7 @@ type BashCommandFamilyStat struct {
 	CallCount          int     `json:"call_count"`
 	SuccessCount       int     `json:"success_count"`
 	FailureCount       int     `json:"failure_count"`
+	UnattributedCount  int     `json:"unattributed_count"`
 	MissingResultCount int     `json:"missing_result_count"`
 	FailureRate        float64 `json:"failure_rate"`
 	TopCommand         string  `json:"top_command,omitempty"`
@@ -429,6 +430,7 @@ type BashCommandStat struct {
 	CallCount          int     `json:"call_count"`
 	SuccessCount       int     `json:"success_count"`
 	FailureCount       int     `json:"failure_count"`
+	UnattributedCount  int     `json:"unattributed_count"`
 	MissingResultCount int     `json:"missing_result_count"`
 	FailureRate        float64 `json:"failure_rate"`
 	RiskLevel          string  `json:"risk_level,omitempty"`
@@ -443,6 +445,7 @@ type BashCommandModelStat struct {
 	CallCount          int     `json:"call_count"`
 	SuccessCount       int     `json:"success_count"`
 	FailureCount       int     `json:"failure_count"`
+	UnattributedCount  int     `json:"unattributed_count"`
 	MissingResultCount int     `json:"missing_result_count"`
 	FailureRate        float64 `json:"failure_rate"`
 }
@@ -1407,5 +1410,6 @@ type pendingToolCall struct {
 	SkillName       string
 	SkillArgsLength int
 	ChainSkills     []string
+	CompoundCommand bool
 	ChainCommands   []string // Bash && 链中所有去重的命令名
 }

@@ -65,8 +65,8 @@ func TestDSHPwshCountsAsBashCommand(t *testing.T) {
 	if stat := agg.ToolStats["Bash"]; stat == nil || stat.CallCount != 1 || stat.FailureCount != 1 {
 		t.Fatalf("Bash tool stats=%+v, want call=1 failure=1", stat)
 	}
-	if stat := agg.BashCommandStats["git"]; stat == nil || stat.CallCount != 1 || stat.FailureCount != 1 {
-		t.Fatalf("git command stats=%+v, want call=1 failure=1", stat)
+	if stat := agg.BashCommandStats["git"]; stat == nil || stat.CallCount != 1 || stat.FailureCount != 0 || stat.UnattributedCount != 1 {
+		t.Fatalf("git command stats=%+v, want call=1 unattributed=1", stat)
 	}
 }
 

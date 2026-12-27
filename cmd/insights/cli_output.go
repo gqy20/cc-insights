@@ -107,7 +107,7 @@ func writeTable(value any, w io.Writer) error {
 		fmt.Fprintf(w, "命令族: %s  具体命令: %s  调用: %s\n\n", formatInt(len(v.ByFamily)), formatInt(v.TotalCommands), formatInt(v.TotalCalls))
 		fmt.Fprintln(w, "Top 命令族:")
 		for _, item := range v.ByFamily {
-			fmt.Fprintf(w, "  %-16s %8s  %s%%  top=%s\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), item.TopCommand)
+			fmt.Fprintf(w, "  %-16s %8s  %s%%  未归因=%s  top=%s\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
 			if item.SampleCommand != "" {
 				fmt.Fprintf(w, "    %s\n", item.SampleCommand)
 			}
@@ -127,14 +127,14 @@ func writeTable(value any, w io.Writer) error {
 		}
 		writeCommandCompareFilterLine(w, v.Filter)
 		fmt.Fprintln(w)
-		fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %8s  %s\n",
-			"provider", "project", "model", "family", "calls", "fails", "missing", "rate", "95%CI")
+		fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %8s %8s  %s\n",
+			"provider", "project", "model", "family", "calls", "fails", "missing", "unknown", "rate", "95%CI")
 		for _, item := range v.Strata {
 			marker := ""
 			if item.LowSample {
 				marker = " *"
 			}
-			fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %7s%%  %.1f–%.1f%%%s\n",
+			fmt.Fprintf(w, "  %-14s %-32s %-22s %-12s %8s %8s %8s %8s %7s%%  %.1f–%.1f%%%s\n",
 				providerTitle(item.Provider),
 				clipDisplay(item.Project, 32),
 				clipDisplay(item.Model, 22),
@@ -142,6 +142,7 @@ func writeTable(value any, w io.Writer) error {
 				formatInt(item.CallCount),
 				formatInt(item.FailureCount),
 				formatInt(item.MissingResultCount),
+				formatInt(item.UnattributedCount),
 				formatFailureRate(item.FailureRate),
 				item.ConfidenceLow,
 				item.ConfidenceHigh,
@@ -353,7 +354,7 @@ func writeMarkdown(value any, w io.Writer) error {
 		fmt.Fprintln(w, "## Top 命令族")
 		fmt.Fprintln(w)
 		for _, item := range v.ByFamily {
-			fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, top `%s`\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), item.TopCommand)
+			fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, 未归因 %s, top `%s`\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
 			if item.SampleCommand != "" {
 				fmt.Fprintf(w, "  - %s\n", item.SampleCommand)
 			}
@@ -375,14 +376,14 @@ func writeMarkdown(value any, w io.Writer) error {
 		if line := commandCompareFilterText(v.Filter); line != "" {
 			fmt.Fprintf(w, "- 筛选: %s\n", line)
 		}
-		fmt.Fprintln(w, "\n| 渠道 | 项目 | 模型 | 命令族 | 调用 | 失败 | Missing | 失败率 | 95% CI |")
-		fmt.Fprintln(w, "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
+		fmt.Fprintln(w, "\n| 渠道 | 项目 | 模型 | 命令族 | 调用 | 失败 | Missing | 未归因 | 失败率 | 95% CI |")
+		fmt.Fprintln(w, "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
 		for _, item := range v.Strata {
 			low := ""
 			if item.LowSample {
 				low = " *"
 			}
-			fmt.Fprintf(w, "| %s | `%s` | `%s` | `%s` | %s | %s | %s | %s%%%s | %.1f–%.1f%% |\n",
+			fmt.Fprintf(w, "| %s | `%s` | `%s` | `%s` | %s | %s | %s | %s | %s%%%s | %.1f–%.1f%% |\n",
 				providerTitle(item.Provider),
 				markdownCell(item.Project),
 				markdownCell(item.Model),
@@ -390,6 +391,7 @@ func writeMarkdown(value any, w io.Writer) error {
 				formatInt(item.CallCount),
 				formatInt(item.FailureCount),
 				formatInt(item.MissingResultCount),
+				formatInt(item.UnattributedCount),
 				formatFailureRate(item.FailureRate),
 				low,
 				item.ConfidenceLow,

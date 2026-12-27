@@ -38,11 +38,13 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 |----------|-------------|
 | 手动 grep `~/.claude` 找失败 | `cc-insights rec -p 7d` → 给根因候选、证据摘要和下钻命令 |
 | 数不清 Token 花在哪 | `cc-insights tok -p 30d -j` → 按项目 / 模型 / 会话拆解 |
-| Bash 命令频繁失败，不知是哪段 | `cc-insights cmd -p 30d` → 按命令族 + 链式逐段 + 高风险命令 |
+| Bash 命令频繁失败，如何看归因 | `cc-insights cmd -p 30d` → 按命令族 + 链式逐段 + 高风险命令 |
 | 同一项目/模型下，哪个智能体命令失败更多 | `cc-insights cmd --compare -p 30d --project <项目片段> --model <模型片段>` → provider × 项目 × 模型 × 命令族分层对比 |
 | 长会话失控难发现 | `cc-insights ses` → 找长会话 / 高失败会话 / Plan·Task 信号 |
 | 想看可视化要自己搭 | `cc-insights web` → 单二进制本地起 Dashboard |
 | 让 AI 帮分析但数据是乱的 | 所有命令 `-j` 输出结构化 JSON → AI 直接消费 |
+
+复合命令整体失败且无法定位步骤时，工具层保留一次失败，涉及的每个不同命令各记一次未归因（`unattributed_count`），不计为该命令成功或失败。失败率仍按确认失败数除以调用数计算。独立执行 `rg` 返回 1 且无错误输出时表示无匹配。
 
 **核心设计原则：**
 

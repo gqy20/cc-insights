@@ -546,7 +546,7 @@ func recordCodexExecCommandEnd(raw json.RawMessage, state *codexSessionState, ti
 	}
 	failed := strings.EqualFold(payload.Status, "failed") || (payload.ExitCode != nil && *payload.ExitCode != 0)
 	classification := toolFailureClassification{}
-	if failed {
+	if failed && (payload.ExitCode == nil || strings.TrimSpace(payload.Stderr) != "" || !rgNoMatch(pending.pendingToolCall, payload.ExitCode, payload.Stdout)) {
 		classification = newFailureClassification("command_failed", "bash", "exit_code")
 	}
 	preview := previewString(strings.TrimSpace(payload.Stderr+"\n"+payload.Stdout), 240)
@@ -655,6 +655,16 @@ func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionSta
 	command := strings.Join(cmds, " ; ")
 	if command == "" {
 		command = strings.Join(item.Command, " ")
+		if n := len(item.Command); n >= 3 {
+			shell := strings.TrimSuffix(strings.ToLower(filepath.Base(item.Command[0])), ".exe")
+			switch shell {
+			case "pwsh", "powershell", "bash", "sh", "zsh", "cmd":
+				switch strings.ToLower(item.Command[n-2]) {
+				case "-command", "-c", "-lc", "/c":
+					command = item.Command[n-1]
+				}
+			}
+		}
 	}
 	var input json.RawMessage
 	if strings.TrimSpace(command) != "" {
@@ -678,7 +688,7 @@ func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionSta
 	}
 	failed := strings.EqualFold(item.Status, "failed") || (item.ExitCode != nil && *item.ExitCode != 0)
 	classification := toolFailureClassification{}
-	if failed {
+	if failed && (item.ExitCode == nil || !rgNoMatch(pending.pendingToolCall, item.ExitCode, item.AggregatedOutput)) {
 		if item.ExitCode != nil && *item.ExitCode != 0 {
 			classification = newFailureClassification("command_failed", "bash", "exit_code_"+strconv.Itoa(*item.ExitCode))
 			classification.Basis = "exit_code"
@@ -1248,7 +1258,7 @@ func codexToolInputRaw(arguments, input json.RawMessage) json.RawMessage {
 }
 
 func codexWeakClassification(pending *codexPendingTool) toolFailureClassification {
-	if pending == nil || !pending.WeakFailed {
+	if pending == nil || !pending.WeakFailed || rgNoMatch(pending.pendingToolCall, nil, pending.WeakPreview) {
 		return toolFailureClassification{}
 	}
 	// 弱结果只有输出文本可判：关键词命中是未确认信号，降级为疑似，

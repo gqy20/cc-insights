@@ -404,6 +404,7 @@ func mergeProjectAggregate(dst, src *ProjectAggregate) {
 		dstStat.SuccessCount += stat.SuccessCount
 		dstStat.FailureCount += stat.FailureCount
 		dstStat.MissingResultCount += stat.MissingResultCount
+		dstStat.UnattributedCount += stat.UnattributedCount
 
 		if dstStat.RiskLevel == "" || riskRank(stat.RiskLevel) > riskRank(dstStat.RiskLevel) {
 			dstStat.RiskLevel = stat.RiskLevel
@@ -419,6 +420,7 @@ func mergeProjectAggregate(dst, src *ProjectAggregate) {
 		dstStat.SuccessCount += stat.SuccessCount
 		dstStat.FailureCount += stat.FailureCount
 		dstStat.MissingResultCount += stat.MissingResultCount
+		dstStat.UnattributedCount += stat.UnattributedCount
 	}
 	for key, stat := range src.FileOperationStats {
 		if dst.FileOperationStats[key] == nil {

@@ -14,6 +14,7 @@ type CachedCommandStratum struct {
 	CallCount          int    `json:"call_count"`
 	SuccessCount       int    `json:"success_count"`
 	FailureCount       int    `json:"failure_count"`
+	UnattributedCount  int    `json:"unattributed_count"`
 	MissingResultCount int    `json:"missing_result_count"`
 }
 
@@ -60,6 +61,7 @@ func buildCommandStrataFromAggregate(agg *ProjectAggregate) map[string][]CachedC
 				row.SuccessCount += stat.SuccessCount
 				row.FailureCount += stat.FailureCount
 				row.MissingResultCount += stat.MissingResultCount
+				row.UnattributedCount += stat.UnattributedCount
 			}
 		}
 		if len(acc) == 0 {

@@ -406,6 +406,7 @@ func (agg *ProjectAggregate) finalizeCommandAnalysis() {
 		family.SuccessCount += statCopy.SuccessCount
 		family.FailureCount += statCopy.FailureCount
 		family.MissingResultCount += statCopy.MissingResultCount
+		family.UnattributedCount += statCopy.UnattributedCount
 		if statCopy.CallCount > family.TopCommandCalls || (statCopy.CallCount == family.TopCommandCalls && statCopy.CommandName < family.TopCommand) {
 			family.TopCommand = statCopy.CommandName
 			family.TopCommandCalls = statCopy.CallCount

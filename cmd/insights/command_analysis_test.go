@@ -297,14 +297,11 @@ func TestAddCommandOrFileResult_DistributesToChain(t *testing.T) {
 	recordStructuredToolInputLocked(agg, &call2)
 	addCommandOrFileResultLocked(agg, call2, true, false)
 
-	makeStat := agg.BashCommandStats["make"]
-	if makeStat.FailureCount != 1 {
-		t.Errorf("make.FailureCount = %d, want 1 (distributed failure)", makeStat.FailureCount)
-	}
-	// cd 的 FailureCount 应该也 +1（第二次调用的 cd）
-	cdStatAfter := agg.BashCommandStats["cd"]
-	if cdStatAfter.FailureCount != 1 {
-		t.Errorf("cd.FailureCount after fail = %d, want 1", cdStatAfter.FailureCount)
+	for _, name := range []string{"cd", "make"} {
+		stat := agg.BashCommandStats[name]
+		if stat.FailureCount != 0 || stat.UnattributedCount != 1 {
+			t.Errorf("%s: %+v", name, stat)
+		}
 	}
 }
 
@@ -425,12 +422,13 @@ func TestIntegration_ChainCommandEndToEnd(t *testing.T) {
 		t.Errorf("cd.SuccessCount = %d, want at least 1", statVal(cmdMap, "cd", "SuccessCount"))
 	}
 
-	// 第二个链失败了，echo/ls/grep 都应该有 FailureCount
-	if statVal(cmdMap, "echo", "FailureCount") != 1 {
-		t.Errorf("echo.FailureCount = %d, want 1", statVal(cmdMap, "echo", "FailureCount"))
+	if stat := agg.ToolStats["Bash"]; stat == nil || stat.FailureCount != 1 {
+		t.Fatalf("Bash: %+v", stat)
 	}
-	if statVal(cmdMap, "ls", "FailureCount") != 1 {
-		t.Errorf("ls.FailureCount = %d, want 1", statVal(cmdMap, "ls", "FailureCount"))
+	for _, name := range []string{"echo", "ls", "grep"} {
+		if st := cmdMap[name]; st == nil || st.FailureCount != 0 || st.UnattributedCount != 1 || st.SuccessCount != 0 {
+			t.Errorf("%s: %+v", name, st)
+		}
 	}
 
 	// 第三个链有 missing result，cd 和 rm 都应该 MissingResultCount++
@@ -494,5 +492,25 @@ func statVal(m map[string]*BashCommandStat, key, field string) int {
 		return 1
 	default:
 		return -2
+	}
+}
+
+func TestClaudeRGNoMatch(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "projects", "rg-project")
+	if err := os.MkdirAll(project, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ts := time.Now().UTC()
+	lines := toolUseRecordWithInput(project, "session-rg", ts, "rg", "Bash", "claude-sonnet-4.5", false, "", `{"command":"rg 'foo|bar' src"}`) + "\n" + toolErrorResultRecord(project, "session-rg", ts.Add(time.Second), "rg", "Exit code 1") + "\n"
+	if err := os.WriteFile(filepath.Join(project, "session-rg.jsonl"), []byte(lines), 0644); err != nil {
+		t.Fatal(err)
+	}
+	agg, err := ParseProjectsConcurrentOnceFromDir(TimeFilter{}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := agg.ToolStats["Bash"]; st == nil || st.SuccessCount != 1 || st.FailureCount != 0 {
+		t.Fatalf("Bash: %+v", st)
 	}
 }

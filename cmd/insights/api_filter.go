@@ -447,6 +447,7 @@ func rebuildBashCommandsFromModel(byModel []BashCommandModelStat) []BashCommandS
 			CallCount:          m.CallCount,
 			SuccessCount:       m.SuccessCount,
 			FailureCount:       m.FailureCount,
+			UnattributedCount:  m.UnattributedCount,
 			MissingResultCount: m.MissingResultCount,
 			FailureRate:        m.FailureRate,
 		})

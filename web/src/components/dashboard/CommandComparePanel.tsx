@@ -138,6 +138,7 @@ export function CommandComparePanel() {
                 <th className="px-3 py-2 text-right font-medium">调用</th>
                 <th className="px-3 py-2 text-right font-medium">确认失败</th>
                 <th className="px-3 py-2 text-right font-medium">Missing</th>
+                <th className="px-3 py-2 text-right font-medium" title="复合命令失败，无法确定失败步骤">未归因</th>
                 <th className="px-3 py-2 text-left font-medium">失败率</th>
                 <th className="px-3 py-2 text-left font-medium">95% CI</th>
               </tr>
@@ -146,20 +147,20 @@ export function CommandComparePanel() {
               {q.isLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i} className="border-t">
-                    <td colSpan={9} className="px-3 py-2">
+                    <td colSpan={10} className="px-3 py-2">
                       <Skeleton className="h-5 w-full" />
                     </td>
                   </tr>
                 ))
               ) : q.isError ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-destructive">
+                  <td colSpan={10} className="px-3 py-6 text-center text-destructive">
                     对比数据加载失败。
                   </td>
                 </tr>
               ) : limited.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
+                  <td colSpan={10} className="px-3 py-6 text-center text-muted-foreground">
                     {rows.length === 0
                       ? '当前时间范围内没有命令分层数据。'
                       : onlyComparable
@@ -193,6 +194,7 @@ export function CommandComparePanel() {
                     </td>
                     <td className="px-3 py-2 text-right font-mono">{row.failure_count.toLocaleString()}</td>
                     <td className="px-3 py-2 text-right font-mono">{row.missing_result_count.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right font-mono">{(row.unattributed_count ?? 0).toLocaleString()}</td>
                     <td className="whitespace-nowrap px-3 py-2">
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">

@@ -299,3 +299,21 @@ func TestParseCodexExecWrapperWithoutChildrenFallback(t *testing.T) {
 		t.Fatalf("exec stat = %+v, want fallback 1 call / 1 success for pure JS exec", stat)
 	}
 }
+
+func TestCodexRGExitAndChain(t *testing.T) {
+	agg := newProjectAggregate()
+	state := codexSessionState{PendingTools: make(map[string]*codexPendingTool), SessionID: "s", Project: "p"}
+	for _, raw := range []string{
+		`{"id":"a","command":["pwsh.exe","-Command","rg 'a|b' src"],"exit_code":1,"status":"failed"}`,
+		`{"id":"b","command":["rg","bad"],"exit_code":1,"aggregated_output":"permission denied"}`,
+		`{"id":"c","command":["rg","bad"],"exit_code":2}`,
+		`{"id":"d","command":["bash","-lc","rg x && go test"],"exit_code":1}`,
+		`{"id":"e","command":["pwsh","-c","rg x | sort"],"exit_code":1}`,
+	} {
+		recordCodexItemCommandExecution([]byte(raw), &state, time.Now(), agg)
+	}
+	st := agg.BashCommandStats["rg"]
+	if st == nil || st.CallCount != 5 || st.SuccessCount != 1 || st.FailureCount != 2 || st.UnattributedCount != 2 {
+		t.Fatalf("rg: %+v", st)
+	}
+}

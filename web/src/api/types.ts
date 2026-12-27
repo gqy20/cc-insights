@@ -473,6 +473,7 @@ export interface CommandCompareStratum {
   success_count: number
   failure_count: number
   missing_result_count: number
+  unattributed_count?: number
   failure_rate: number
   failure_rate_ci_low: number
   failure_rate_ci_high: number

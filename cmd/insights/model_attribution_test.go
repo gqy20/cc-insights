@@ -31,7 +31,7 @@ func TestModelAttribution_BashCommandRecord(t *testing.T) {
 	}
 }
 
-func TestModelAttribution_BashCommandResultDistributes(t *testing.T) {
+func TestModelAttribution_BashChainFailureUnattributed(t *testing.T) {
 	agg := newProjectAggregate()
 	call := pendingToolCall{
 		Tool:          "Bash",
@@ -42,13 +42,12 @@ func TestModelAttribution_BashCommandResultDistributes(t *testing.T) {
 		Project:       "/p",
 	}
 	recordStructuredToolInputLocked(agg, &call)
-	addCommandOrFileResultLocked(agg, call, true, false) // 失败全局分发
+	addCommandOrFileResultLocked(agg, call, true, false)
 
 	cdStat := ensureBashCommandModelStat(agg, "cd", "claude-sonnet-4.5")
 	pnpmStat := ensureBashCommandModelStat(agg, "pnpm", "claude-sonnet-4.5")
-	if cdStat.FailureCount != 1 || pnpmStat.FailureCount != 1 {
-		t.Errorf("model failure distribute: cd=%d pnpm=%d, want 1/1",
-			cdStat.FailureCount, pnpmStat.FailureCount)
+	if cdStat.FailureCount != 0 || pnpmStat.FailureCount != 0 || cdStat.UnattributedCount != 1 || pnpmStat.UnattributedCount != 1 {
+		t.Errorf("unexpected attribution: cd=%+v pnpm=%+v", cdStat, pnpmStat)
 	}
 }
 

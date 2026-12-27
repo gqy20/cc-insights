@@ -40,6 +40,7 @@ type cliCommandStratum struct {
 	CallCount          int     `json:"call_count"`
 	SuccessCount       int     `json:"success_count"`
 	FailureCount       int     `json:"failure_count"`
+	UnattributedCount  int     `json:"unattributed_count"`
 	MissingResultCount int     `json:"missing_result_count"`
 	FailureRate        float64 `json:"failure_rate"`
 	ConfidenceLow      float64 `json:"failure_rate_ci_low"`
@@ -249,6 +250,7 @@ func collectCommandStrata(tf TimeFilter, sources []providerCommandCache, filter 
 					row.SuccessCount += stat.SuccessCount
 					row.FailureCount += stat.FailureCount
 					row.MissingResultCount += stat.MissingResultCount
+					row.UnattributedCount += stat.UnattributedCount
 				}
 			}
 		}
@@ -364,6 +366,7 @@ func collectCachedCommandStrata(tf TimeFilter, sources []providerCommandCache, f
 				row.SuccessCount += stat.SuccessCount
 				row.FailureCount += stat.FailureCount
 				row.MissingResultCount += stat.MissingResultCount
+				row.UnattributedCount += stat.UnattributedCount
 			}
 		}
 	}

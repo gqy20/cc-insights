@@ -77,13 +77,27 @@ type dshToolError struct {
 	Message string `json:"message"`
 }
 
+type dshResultMessage struct {
+	ToolCallID string       `json:"toolCallId"`
+	Content    []dshContent `json:"content"`
+	IsError    bool         `json:"isError"`
+}
+
 type dshToolResult struct {
-	Error   dshToolError `json:"error"`
-	Message struct {
-		ToolCallID string       `json:"toolCallId"`
-		Content    []dshContent `json:"content"`
-		IsError    bool         `json:"isError"`
-	} `json:"message"`
+	Error    dshToolError     `json:"error"`
+	Message  dshResultMessage `json:"message"`
+	ExitCode *int             `json:"exitCode"`
+	Meta     struct {
+		ExitCode *int `json:"exitCode"`
+	} `json:"meta"`
+}
+
+type dshDispatch struct {
+	SubCallID string          `json:"subCallId"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+	dshResultMessage
+	dshToolResult
 }
 
 type dshState = piState
@@ -116,6 +130,7 @@ func parseDSHSessionFileAggregate(filePath string, tf TimeFilter, agg *ProjectAg
 
 func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAggregate) {
 	scanner := newJSONLScanner(r)
+	seen := make(map[string]bool)
 	for scanner.Scan() {
 		var record dshRecord
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
@@ -160,9 +175,28 @@ func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAgg
 		case "assistant/message":
 			recordDSHAssistantMessage(agg, state, record.Data, timestamp)
 		case "tool/call":
-			recordDSHToolCall(agg, state, record.Data, timestamp)
+			recordDSHToolCall(agg, state, record.Data, timestamp, seen)
 		case "tool/result":
-			recordDSHToolResult(agg, state, record.Data, timestamp)
+			var result dshToolResult
+			if json.Unmarshal(record.Data, &result) == nil {
+				recordDSHToolResult(agg, state, result, timestamp)
+			}
+		case "tool/ptc-dispatch-start", "tool/ptc-dispatch":
+			var sub dshDispatch
+			if json.Unmarshal(record.Data, &sub) != nil || sub.SubCallID == "" {
+				continue
+			}
+			id := sub.SubCallID
+			// 无 start 的完整结果也带有 name 和 arguments，可独立恢复调用。
+			if !seen[id] && sub.Name != "" {
+				seen[id] = true
+				recordPiToolCall(agg, state, &piContent{ID: id, Name: sub.Name, Arguments: sub.Arguments}, timestamp)
+			}
+			if record.Type == "tool/ptc-dispatch" {
+				sub.ToolCallID = id
+				sub.Message = sub.dshResultMessage
+				recordDSHToolResult(agg, state, sub.dshToolResult, timestamp)
+			}
 		case "compaction/start":
 			recordCodexEventType(agg, "compaction")
 		case "compaction/end":
@@ -218,11 +252,12 @@ func recordDSHAssistantMessage(agg *ProjectAggregate, state *dshState, raw json.
 	}, timestamp)
 }
 
-func recordDSHToolCall(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {
+func recordDSHToolCall(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time, seen map[string]bool) {
 	var call dshToolCall
-	if json.Unmarshal(raw, &call) != nil || call.CallID == "" {
+	if json.Unmarshal(raw, &call) != nil || call.CallID == "" || seen[call.CallID] {
 		return
 	}
+	seen[call.CallID] = true
 	args := json.RawMessage(call.Arguments)
 	if !json.Valid(args) {
 		args = json.RawMessage(strconv.Quote(call.Arguments))
@@ -230,11 +265,7 @@ func recordDSHToolCall(agg *ProjectAggregate, state *dshState, raw json.RawMessa
 	recordPiToolCall(agg, state, &piContent{ID: call.CallID, Name: call.Name, Arguments: args}, timestamp)
 }
 
-func recordDSHToolResult(agg *ProjectAggregate, state *dshState, raw json.RawMessage, timestamp time.Time) {
-	var result dshToolResult
-	if json.Unmarshal(raw, &result) != nil {
-		return
-	}
+func recordDSHToolResult(agg *ProjectAggregate, state *dshState, result dshToolResult, timestamp time.Time) {
 	pending := state.PendingTools[result.Message.ToolCallID]
 	if pending == nil {
 		return
@@ -250,9 +281,18 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, raw json.RawMes
 	}
 	text := piMessageText(msg)
 	classification := toolFailureClassification{}
+	code := result.ExitCode
+	if code == nil {
+		code = result.Meta.ExitCode
+	}
 	if result.Error.Name != "" || result.Error.Code != "" {
 		classification = classifyDSHToolError(pending.Tool, result.Error, text)
 		text = firstNonEmpty(text, result.Error.Message, result.Error.Code, result.Error.Name)
+	} else if code != nil && *code != 0 && pending.Tool == "Bash" {
+		if !rgNoMatch(pending.pendingToolCall, code, text) {
+			classification = newFailureClassification("command_failed", "bash", "exit_code_"+strconv.Itoa(*code))
+			classification.Basis = "exit_code"
+		}
 	} else if msg.IsError {
 		classification = classifyToolResult(pending.Tool, AssistantContent{
 			Type:    "tool_result",
@@ -260,13 +300,14 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, raw json.RawMes
 			Content: json.RawMessage(strconv.Quote(text)),
 		})
 		classification.Basis = "is_error"
-	} else if text != "" {
+	} else if code == nil && text != "" {
 		classification = classifyToolResult(pending.Tool, AssistantContent{
 			Type:    "tool_result",
 			Content: json.RawMessage(strconv.Quote(text)),
 		})
 	}
-	recordCodexToolResult(agg, pending, classification, previewString(text, 240), timestamp, 0)
+	duration := max(int64(0), timestamp.Sub(pending.Timestamp).Milliseconds())
+	recordCodexToolResult(agg, pending, classification, previewString(text, 240), timestamp, duration)
 	delete(state.PendingTools, result.Message.ToolCallID)
 }
 

@@ -151,3 +151,29 @@ func TestParseDSHSubagentSessionMergesIntoParent(t *testing.T) {
 		t.Fatalf("subagent agent = %+v, want sidechain tool call", agent)
 	}
 }
+
+func TestDSHDispatch(t *testing.T) {
+	start := `{"type":"tool/ptc-dispatch-start","time":1783072804000,"data":{"rootCallId":"r","subCallId":"s","name":"pwsh","arguments":{"command":"Remove-Item Env:GIT_CONFIG_COUNT -ErrorAction SilentlyContinue; pnpm test"}}}`
+	end := `{"type":"tool/ptc-dispatch","time":1783072805000,"data":{"subCallId":"s","isError":true,"error":{"code":"command_failed"}}}`
+	lines := []string{dshFixtureLines[0], dshFixtureLines[3], start, start, end, end,
+		`{"type":"tool/ptc-dispatch-start","time":1783072806000,"data":{"subCallId":"m","name":"pwsh","arguments":{"command":"git status"}}}`,
+		`{"type":"tool/ptc-dispatch","time":1783072807000,"data":{"subCallId":"a","name":"pwsh","arguments":{"command":"rg needle"},"meta":{"exitCode":1}}}`,
+		`{"type":"tool/ptc-dispatch","time":1783072808000,"data":{"subCallId":"b","name":"pwsh","arguments":{"command":"rg missing"},"exitCode":2}}`}
+	path := writeDSHFile(t, t.TempDir(), "nested", lines)
+	agg := newProjectAggregate()
+	parseDSHSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+	stats := agg.BashCommandStats
+	if len(stats) != 3 || stats["pnpm"] == nil || stats["git"] == nil || stats["rg"] == nil {
+		t.Fatalf("commands: %v", stats)
+	}
+	if st := stats["pnpm"]; st.CallCount != 1 || st.FailureCount != 1 {
+		t.Errorf("pnpm: %+v", st)
+	}
+	if st := stats["git"]; st.MissingResultCount != 1 {
+		t.Errorf("git: %+v", st)
+	}
+	if st := stats["rg"]; st.SuccessCount != 1 || st.FailureCount != 1 {
+		t.Errorf("rg: %+v", st)
+	}
+}

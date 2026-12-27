@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 )
 
@@ -48,6 +49,26 @@ func splitChainSegments(line string) []string {
 	return segments
 }
 
+// DSH 的固定环境清理不是用户任务。仅跳过完整且静默的前置语句。
+var gitConfigPrelude = regexp.MustCompile(`(?i)^remove-item\s+env:git_config_count\s+-erroraction\s+silentlycontinue[ \t]*[;\r\n]+`)
+
+func shellBody(command string) string {
+	return strings.TrimSpace(gitConfigPrelude.ReplaceAllString(strings.TrimSpace(command), ""))
+}
+
+var quotedShellText = regexp.MustCompile(`'[^']*'|"(?:\\.|[^"\\])*"`)
+var rgExitOne = regexp.MustCompile(`(?i)^(?:exit code:?|exit status|process exited with code) 1$`)
+
+func rgNoMatch(call pendingToolCall, code *int, output string) bool {
+	if call.CompoundCommand || (!strings.EqualFold(call.CommandName, "rg") && !strings.EqualFold(call.CommandName, "rg.exe")) {
+		return false
+	}
+	if code == nil {
+		return rgExitOne.MatchString(strings.TrimSpace(output))
+	}
+	return *code == 1 && strings.TrimSpace(output) == ""
+}
+
 // extractShellSegments 从完整命令字符串中提取所有可执行段。
 // 处理多行（只取第一个非空非注释行）、注释跳过、&&/; 链式分割。
 // 返回的每个元素都是经过 trim 的独立命令段。
@@ -85,6 +106,7 @@ func recordStructuredToolInputLocked(agg *ProjectAggregate, call *pendingToolCal
 		if strings.TrimSpace(command) == "" {
 			return
 		}
+		command = shellBody(command)
 		segments := extractShellSegments(command)
 		if len(segments) == 0 {
 			return
@@ -92,6 +114,7 @@ func recordStructuredToolInputLocked(agg *ProjectAggregate, call *pendingToolCal
 		// 主命令名 = 链首段（ChainCommands 为全部分段，CommandName 为主命令）
 		primaryName := bashCommandName(segments[0])
 		call.CommandName = primaryName
+		call.CompoundCommand = len(segments) > 1 || strings.Contains(command, "\n") || (strings.ContainsAny(command, "|&<>") && strings.ContainsAny(quotedShellText.ReplaceAllString(command, ""), "|&<>"))
 
 		// 记录链中每个唯一命令
 		recorded := make(map[string]bool)
@@ -210,45 +233,29 @@ func updateFileHotResultLocked(agg *ProjectAggregate, path string, failed, missi
 
 // --- end file_analysis ---
 
-// updateBashResultStat 更新单个 BashCommandStat 的成功/失败/missing 计数。
-func updateBashResultStat(stat *BashCommandStat, failed, missing bool) {
-	switch {
-	case missing:
-		stat.MissingResultCount++
-	case failed:
-		stat.FailureCount++
-	default:
-		stat.SuccessCount++
-	}
-}
-
-// applyBashCommandModelResult 更新按模型归因的 Bash 命令结果计数。
-func applyBashCommandModelResult(stat *BashCommandModelStat, failed, missing bool) {
-	if stat == nil {
-		return
-	}
-	switch {
-	case missing:
-		stat.MissingResultCount++
-	case failed:
-		stat.FailureCount++
-	default:
-		stat.SuccessCount++
-	}
-}
-
 func addCommandOrFileResultLocked(agg *ProjectAggregate, call pendingToolCall, failed bool, missing bool) {
 	if call.CommandName != "" {
-		// 主命令
-		updateBashResultStat(ensureBashCommandStat(agg, call.CommandName), failed, missing)
-		applyBashCommandModelResult(ensureBashCommandModelStat(agg, call.CommandName, call.Model), failed, missing)
-		// 链中其他命令：结果全局分发（整个链共享同一成败状态）
-		for _, name := range call.ChainCommands {
-			if name == call.CommandName {
-				continue
+		names := call.ChainCommands
+		if len(names) == 0 {
+			names = []string{call.CommandName}
+		}
+		for _, name := range names {
+			stat := ensureBashCommandStat(agg, name)
+			model := ensureBashCommandModelStat(agg, name, call.Model)
+			switch {
+			case missing:
+				stat.MissingResultCount++
+				model.MissingResultCount++
+			case failed && (call.CompoundCommand || len(names) > 1):
+				stat.UnattributedCount++
+				model.UnattributedCount++
+			case failed:
+				stat.FailureCount++
+				model.FailureCount++
+			default:
+				stat.SuccessCount++
+				model.SuccessCount++
 			}
-			updateBashResultStat(ensureBashCommandStat(agg, name), failed, missing)
-			applyBashCommandModelResult(ensureBashCommandModelStat(agg, name, call.Model), failed, missing)
 		}
 	}
 	if call.FileOpKey != "" && agg.FileOperationStats[call.FileOpKey] != nil {

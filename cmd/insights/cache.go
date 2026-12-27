@@ -36,7 +36,8 @@ import (
 // 4.32 命令失败信号补齐：pi/DSH pending 命令归因回写、zcode/opencode 非零退出码计入确认失败、DSH pwsh 归一为 Bash。
 // 4.33 DSH tool/result 顶层 error.name/code 计入确认失败。
 // 4.34 Codex .jsonl.zst 透明解压；缓存新增命令分层 CommandStrata。
-const CacheVersion = "4.34"
+// 4.35 命令链未归因计数、独立 rg 无匹配及 DSH 嵌套调用。
+const CacheVersion = "4.35"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
