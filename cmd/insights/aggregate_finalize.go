@@ -154,6 +154,7 @@ func (agg *ProjectAggregate) finalizeToolAnalysis() {
 
 func (agg *ProjectAggregate) finalizeFailureAnalysis() {
 	analysis := &FailureAnalysisData{
+		FailureNatures: agg.FailureNatures, ByNature: natureCounts(agg.FailureNatures, AnalysisFilter{}),
 		ByReason:      make([]FailureReasonStat, 0, len(agg.FailureReasons)),
 		ByToolReason:  make([]FailureToolReasonStat, 0, len(agg.FailureToolReasons)),
 		ByModelReason: make([]FailureModelReasonStat, 0, len(agg.FailureModelReasons)),

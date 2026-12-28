@@ -144,6 +144,7 @@ export interface FailureReasonStat {
   count: number
 }
 export interface FailureAnalysisData {
+  by_nature?: { name: string; count: number }[]
   total_failures?: number
   by_reason?: FailureReasonStat[]
   [key: string]: unknown

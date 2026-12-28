@@ -352,6 +352,7 @@ from part where json_extract(data, '$.type') = 'tool'`)
 			}
 			preview := previewString(part.State.Output, 240)
 			for _, target := range targets {
+				classification.identifyNature(firstNonEmpty(part.State.Error, part.State.Output))
 				addToolResultLocked(target, call, classification, preview, resultTs, durationMs, len(part.State.Output))
 			}
 		case "error":
@@ -359,6 +360,7 @@ from part where json_extract(data, '$.type') = 'tool'`)
 			classification := classifyZCodeToolError(call.Tool, part.State.Error, usage)
 			preview := previewString(firstNonEmpty(part.State.Error, part.State.Output), 240)
 			for _, target := range targets {
+				classification.identifyNature(firstNonEmpty(part.State.Error, part.State.Output))
 				addToolResultLocked(target, call, classification, preview, resultTs, durationMs, len(preview))
 			}
 		default:

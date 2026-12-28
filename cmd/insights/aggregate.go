@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"sort"
 	"sync"
 )
@@ -215,6 +216,12 @@ func mergeProjectAggregate(dst, src *ProjectAggregate) {
 		dstStat.Count += stat.Count
 	}
 	dst.CommandFailures = append(dst.CommandFailures, src.CommandFailures...)
+	if len(src.FailureNatures) > 0 && dst.FailureNatures == nil {
+		dst.FailureNatures = make(map[failureNatureKey]int)
+	}
+	for k, n := range src.FailureNatures {
+		dst.FailureNatures[k] += n
+	}
 	remainingFailures := maxFailureSamples - len(dst.FailureSamples)
 	if remainingFailures > 0 {
 		samples := src.FailureSamples
@@ -656,6 +663,7 @@ func aggregateToProjectFileAggregateWithDaily(src *ProjectAggregate, includeDail
 		FailureToolReasons:      make(map[string]FailureToolReasonStat, len(src.FailureToolReasons)),
 		FailureModelReasons:     make(map[string]FailureModelReasonStat, len(src.FailureModelReasons)),
 		CommandFailures:         append([]CommandFailureEvent(nil), src.CommandFailures...),
+		FailureNatures:          maps.Clone(src.FailureNatures),
 		FailureSamples:          append([]ToolFailureSample(nil), src.FailureSamples...),
 		SessionStats:            make(map[string]SessionAnalysisItem, len(src.SessionStatsMap)),
 		SessionQueueOps:         copyIntMap(src.SessionQueueOps),
@@ -942,6 +950,7 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 		out.FailureModelReasons[key] = &statCopy
 	}
 	out.CommandFailures = append([]CommandFailureEvent(nil), src.CommandFailures...)
+	out.FailureNatures = maps.Clone(src.FailureNatures)
 	out.FailureSamples = append([]ToolFailureSample(nil), src.FailureSamples...)
 	for key, stat := range src.SessionStats {
 		statCopy := stat

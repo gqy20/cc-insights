@@ -307,6 +307,7 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, result dshToolR
 		})
 	}
 	duration := max(int64(0), timestamp.Sub(pending.Timestamp).Milliseconds())
+	classification.identifyNature(text)
 	recordCodexToolResult(agg, pending, classification, previewString(text, 240), timestamp, duration)
 	delete(state.PendingTools, result.Message.ToolCallID)
 }

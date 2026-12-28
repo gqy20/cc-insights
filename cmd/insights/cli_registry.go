@@ -125,7 +125,7 @@ var cmdErr = &Command{
 var cmdWhy = &Command{
 	Name:  "why",
 	Short: "失败样例下钻（可过滤）",
-	Long:  "按 reason/category/tool/model/project/session 六维过滤，返回具体的失败样例（含内容预览）与命中统计，-n/--samples 控制样例数。回答「给我看具体的失败长什么样」。",
+	Long:  "按 nature/reason/category/tool/model/project/session 过滤，返回具体的失败样例（含内容预览）与命中统计，-n/--samples 控制样例数。回答「给我看具体的失败长什么样」。",
 	Examples: []string{
 		"cc-insights why -p 7d --reason suspect_error_text -n 20 -j",
 		"cc-insights why --tool Bash --model sonnet",
@@ -133,6 +133,7 @@ var cmdWhy = &Command{
 	Flags: func(fs *flag.FlagSet, opts *cliOptions) {
 		registerCommonAnalysisFlags(fs, opts)
 		fs.IntVar(&opts.Samples, "samples", opts.Samples, "失败样例数量")
+		fs.StringVar(&opts.Nature, "nature", "", "按失败性质过滤，如 invalid_glob、test_failure、network")
 		fs.StringVar(&opts.Reason, "reason", "", "按失败 reason 过滤")
 		fs.StringVar(&opts.Category, "category", "", "按失败 category 过滤")
 		fs.StringVar(&opts.Tool, "tool", "", "按工具名过滤")

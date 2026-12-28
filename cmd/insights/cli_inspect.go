@@ -6,6 +6,7 @@ import (
 )
 
 type cliInspectFailureFilter struct {
+	Nature   string `json:"nature,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 	Category string `json:"category,omitempty"`
 	Tool     string `json:"tool,omitempty"`
@@ -35,6 +36,7 @@ func buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInsp
 	report := cliInspectFailuresReport{
 		TimeRange: data.TimeRange,
 		Filter: cliInspectFailureFilter{
+			Nature:   opts.Nature,
 			Reason:   opts.Reason,
 			Category: opts.Category,
 			Tool:     opts.Tool,
@@ -77,7 +79,7 @@ func buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInsp
 }
 
 func matchFailureSample(sample ToolFailureSample, filter cliInspectFailureFilter) bool {
-	return matchEqual(filter.Reason, sample.Reason) &&
+	return matchEqual(filter.Nature, sample.Nature) && matchEqual(filter.Reason, sample.Reason) &&
 		matchEqual(filter.Category, sample.Category) &&
 		matchToolFilter(filter.Tool, sample.Tool) &&
 		matchEqual(filter.Model, sample.Model) &&

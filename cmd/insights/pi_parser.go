@@ -311,6 +311,7 @@ func recordPiToolResult(agg *ProjectAggregate, state *piState, msg *piMessage, t
 			Content: json.RawMessage(strconv.Quote(text)),
 		})
 	}
+	classification.identifyNature(text)
 	recordCodexToolResult(agg, pending, classification, previewString(text, 240), timestamp, 0)
 	delete(state.PendingTools, callID)
 }

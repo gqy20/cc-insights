@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -24,19 +25,29 @@ export function FailureReasonChart({
   data?: FailureAnalysisData
   loading?: boolean
 }) {
-  const rows = (data?.by_reason ?? []).slice().sort((a, b) => b.count - a.count).slice(0, 15)
+  const [showNature, setShowNature] = useState(false)
+  const groups = data?.by_nature ?? []
+  const nature = showNature && groups.length > 0
+  const rows = nature
+    ? groups.map(({ name, count }) => ({ reason: name, count }))
+    : (data?.by_reason ?? []).slice().sort((a, b) => b.count - a.count).slice(0, 15)
   const has = rows.length > 0
   const total = data?.total_failures ?? rows.reduce((s, x) => s + x.count, 0)
   const top = rows[0]
 
   return (
     <ChartCard
-      title="失败原因"
-      description="按原因、类别拆解失败来源。"
+      title={nature ? "确认失败性质" : "失败原因"}
+      description={nature ? "每次确认失败只计入一种性质，分类由错误信号推断。" : "按原因、类别拆解失败来源。"}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 次失败，主因{' '}
+            {groups.length > 0 && (
+              <button type="button" className="mr-2 underline underline-offset-2" onClick={() => setShowNature(!nature)}>
+                {nature ? '查看原始原因' : '按性质查看'}
+              </button>
+            )}
+            共 <strong>{total.toLocaleString()}</strong> 次失败，{nature ? '最多的性质' : '主因'}{' '}
             <strong className="font-mono">{top.reason}</strong>（{top.count} 次）。
           </>
         ) : loading ? (

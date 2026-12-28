@@ -549,7 +549,9 @@ func recordCodexExecCommandEnd(raw json.RawMessage, state *codexSessionState, ti
 	if failed && (payload.ExitCode == nil || strings.TrimSpace(payload.Stderr) != "" || !rgNoMatch(pending.pendingToolCall, payload.ExitCode, payload.Stdout)) {
 		classification = newFailureClassification("command_failed", "bash", "exit_code")
 	}
-	preview := previewString(strings.TrimSpace(payload.Stderr+"\n"+payload.Stdout), 240)
+	text := strings.TrimSpace(payload.Stderr + "\n" + payload.Stdout)
+	classification.identifyNature(text)
+	preview := previewString(text, 240)
 	recordCodexToolResult(agg, pending, classification, preview, timestamp, payload.Duration)
 	delete(state.PendingTools, payload.CallID)
 }
@@ -575,7 +577,9 @@ func recordCodexPatchApplyEnd(raw json.RawMessage, state *codexSessionState, tim
 	if failed {
 		classification = newFailureClassification("tool_error", "tool", "apply_patch_failed")
 	}
-	preview := previewString(strings.TrimSpace(payload.Stderr+"\n"+payload.Stdout), 240)
+	text := strings.TrimSpace(payload.Stderr + "\n" + payload.Stdout)
+	classification.identifyNature(text)
+	preview := previewString(text, 240)
 	recordCodexPatchFileOperations(agg, pending, payload.Changes, failed)
 	recordCodexToolResult(agg, pending, classification, preview, timestamp, 0)
 	delete(state.PendingTools, payload.CallID)
@@ -698,6 +702,7 @@ func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionSta
 		}
 	}
 	durationMs := item.Duration.Secs*1000 + item.Duration.Nanos/1_000_000
+	classification.identifyNature(item.AggregatedOutput)
 	preview := previewString(strings.TrimSpace(item.AggregatedOutput), 240)
 	recordCodexToolResult(agg, pending, classification, preview, timestamp, durationMs)
 	delete(state.PendingTools, item.ID)

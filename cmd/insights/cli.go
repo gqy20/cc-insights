@@ -13,6 +13,7 @@ import (
 )
 
 type cliOptions struct {
+	Nature string
 	Config
 	Preset   string
 	Start    string
@@ -64,6 +65,7 @@ type cliSummary struct {
 }
 
 type cliFailureReport struct {
+	ByNature          []nameCount             `json:"by_nature,omitempty"`
 	Provider          string                  `json:"provider"`
 	TimeRange         TimeRangeInfo           `json:"time_range"`
 	TotalCalls        int                     `json:"total_calls"`
@@ -547,6 +549,7 @@ func buildCLIFailureReport(data *DashboardData, limit int) cliFailureReport {
 	if data.FailureAnalysis != nil {
 		report.TotalFailures = data.FailureAnalysis.TotalFailures
 		report.TotalSuspected = data.FailureAnalysis.TotalSuspected
+		report.ByNature = data.FailureAnalysis.ByNature
 		confirmed, suspected := splitFailureReasons(data.FailureAnalysis.ByReason)
 		report.ByReason = limitSlice(confirmed, limit)
 		report.SuspectedByReason = limitSlice(suspected, limit)

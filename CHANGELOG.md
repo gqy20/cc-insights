@@ -11,6 +11,8 @@
 
 ### 新增
 
+- `err` 和网页失败原因图增加确认失败性质汇总，`why --nature` 可按性质筛选样例。保留渠道原因和原有失败率，缓存升级至 4.37。
+
 - `cmd` 显示同一会话中重复失败的命令、指纹、次数、首末间隔和智能体，`rec` 增加 `command.repeated_failure` 诊断。缓存版本 4.36，首次查询需重建。
 - **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀并统一大小写，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
 - **Provider 口径矩阵与缺失字段展示**：新增 `ProviderCapabilities`，标注各渠道确认失败信号来源与缓存读/写字段可用性；`tok` CLI、`/api/data`、跨渠道对比接口与 Web 成本/缓存图均展示口径提示，源数据未提供缓存写字段时显示 `—` 而不是 0。

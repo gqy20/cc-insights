@@ -21,6 +21,7 @@ var portInUseExpr = regexp.MustCompile(`(?m)port \d+ is already in use`)
 const maxFailureSamples = 5000
 
 type toolFailureClassification struct {
+	Nature   string
 	Kind     string
 	Category string
 	Reason   string
@@ -89,7 +90,9 @@ func parseToolResults(record ProjectRecord, timestamp time.Time, projectName str
 
 		// M5: compute duration and result size
 		durationMs := timestamp.Sub(call.Timestamp).Milliseconds()
-		resultSize := len(toolResultText(content.Content))
+		text := toolResultText(content.Content)
+		classification.identifyNature(text)
+		resultSize := len(text)
 
 		if !ok {
 			addToolCallLocked(agg, call.Tool, call.Model)
@@ -141,6 +144,7 @@ func addToolResultLocked(agg *ProjectAggregate, call pendingToolCall, classifica
 			agg.FailureSamples = append(agg.FailureSamples, ToolFailureSample{
 				Tool:           call.Tool,
 				Model:          call.Model,
+				Nature:         classification.Nature,
 				Kind:           classification.Kind,
 				Category:       classification.Category,
 				Reason:         classification.Reason,
@@ -163,6 +167,11 @@ func addToolResultLocked(agg *ProjectAggregate, call pendingToolCall, classifica
 		recordSkillSessionToolResultLocked(agg, call, true, false)
 		addAgentToolResultLocked(agg, call, true, false)
 		addSessionToolResultLocked(agg, call, true, false)
+		classification.identifyNature(preview)
+		if agg.FailureNatures == nil {
+			agg.FailureNatures = make(map[failureNatureKey]int)
+		}
+		agg.FailureNatures[failureNatureKey{classification.Nature, call.Tool, call.Model, classification.Category, classification.Reason}]++
 		recordCommandFailure(agg, call, timestamp)
 		addCommandOrFileResultLocked(agg, call, true, false)
 		recordFailureAnalysisLocked(agg, call, classification)
@@ -176,6 +185,7 @@ func addToolResultLocked(agg *ProjectAggregate, call pendingToolCall, classifica
 			agg.FailureSamples = append(agg.FailureSamples, ToolFailureSample{
 				Tool:           call.Tool,
 				Model:          call.Model,
+				Nature:         classification.Nature,
 				Kind:           classification.Kind,
 				Category:       classification.Category,
 				Reason:         classification.Reason,

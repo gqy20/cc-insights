@@ -544,6 +544,7 @@ func recordOpenCodeToolPart(agg *ProjectAggregate, idx *openCodeIndex, p *openCo
 		addAgentToolCallLocked(target, call)
 		addSessionToolCallLocked(target, call)
 		recordStructuredToolInputLocked(target, &call)
+		classification.identifyNature(text)
 		addToolResultLocked(target, call, classification, previewString(text, 240), ts, durationMs, len(text))
 	}
 }

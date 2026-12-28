@@ -34,6 +34,7 @@ func writeTable(value any, w io.Writer) error {
 			fmt.Fprintf(w, "工具调用: %s  失败: %s  Missing: %s  失败率: %.1f%%\n\n",
 				formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
 		}
+		writeNameCounts(w, "确认失败性质", v.ByNature)
 		if len(v.ByReason) > 0 {
 			fmt.Fprintln(w, "Top 失败原因:")
 			for _, item := range v.ByReason {
@@ -267,6 +268,9 @@ func writeTable(value any, w io.Writer) error {
 			if sample.Basis != "" {
 				basis = fmt.Sprintf(" [判定:%s]", sample.Basis)
 			}
+			if sample.Nature != "" {
+				basis += " [性质:" + sample.Nature + "]"
+			}
 			fmt.Fprintf(w, "- %s %s %s/%s%s %s\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, basis, sample.Project)
 			if sample.ContentPreview != "" {
 				fmt.Fprintf(w, "  %s\n", sample.ContentPreview)
@@ -293,6 +297,7 @@ func writeMarkdown(value any, w io.Writer) error {
 	case cliFailureReport:
 		fmt.Fprintf(w, "# %s Failures\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
 		fmt.Fprintf(w, "- 工具调用: %s\n- 失败: %s\n- Missing: %s\n- 失败率: %.1f%%\n\n", formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
+		writeMarkdownNameCounts(w, "确认失败性质", v.ByNature)
 		if len(v.ByReason) > 0 {
 			fmt.Fprintln(w, "## Top 失败原因")
 			fmt.Fprintln(w)
@@ -519,6 +524,9 @@ func writeMarkdown(value any, w io.Writer) error {
 		fmt.Fprintln(w, "## 样例")
 		fmt.Fprintln(w)
 		for _, sample := range v.Samples {
+			if sample.Nature != "" {
+				fmt.Fprintf(w, "- 性质 `%s`\n", sample.Nature)
+			}
 			fmt.Fprintf(w, "- `%s` `%s` `%s/%s` `%s`\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, sample.Project)
 			if sample.ContentPreview != "" {
 				fmt.Fprintf(w, "  - %s\n", sample.ContentPreview)
@@ -533,6 +541,9 @@ func writeMarkdown(value any, w io.Writer) error {
 
 func writeFailureFilter(w io.Writer, filter cliInspectFailureFilter) {
 	parts := []string{}
+	if filter.Nature != "" {
+		parts = append(parts, "nature="+filter.Nature)
+	}
 	if filter.Reason != "" {
 		parts = append(parts, "reason="+filter.Reason)
 	}

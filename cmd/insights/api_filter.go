@@ -752,6 +752,13 @@ func rebuildFailureBreakdownsFromSamples(analysis *FailureAnalysisData) {
 	if analysis == nil {
 		return
 	}
+	counts := map[string]int{}
+	for _, s := range analysis.Samples {
+		if s.Nature != "" {
+			counts[s.Nature]++
+		}
+	}
+	analysis.ByNature = topNameCounts(counts, 0)
 	reasons := map[string]FailureReasonStat{}
 	toolReasons := map[string]FailureToolReasonStat{}
 	modelReasons := map[string]FailureModelReasonStat{}
@@ -806,6 +813,7 @@ func normalizeFailureAnalysis(data *DashboardData, filter AnalysisFilter) {
 		data.FailureAnalysis = nil
 		return
 	}
+	analysis.ByNature = natureCounts(analysis.FailureNatures, filter)
 	if filter.Project != "" || filter.Session != "" || (filter.Tool != "" && filter.Model != "") {
 		rebuildFailureBreakdownsFromSamples(analysis)
 		return

@@ -38,7 +38,8 @@ import (
 // 4.34 Codex .jsonl.zst 透明解压；缓存新增命令分层 CommandStrata。
 // 4.35 命令链未归因计数、独立 rg 无匹配及 DSH 嵌套调用。
 // 4.36 保留命令失败指纹与时间，支持跨日重复失败检测。
-const CacheVersion = "4.36"
+// 4.37 确认失败按性质分组，保留原始分类和原因。
+const CacheVersion = "4.37"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
@@ -108,6 +109,7 @@ type ProjectFileCache struct {
 
 // ProjectFileAggregate 可序列化的文件级聚合快照
 type ProjectFileAggregate struct {
+	FailureNatures          map[failureNatureKey]int                   `json:"-"`
 	CommandFailures         []CommandFailureEvent                      `json:"-"`
 	ProjectStats            map[string]ProjectStatItem                 `json:"project_stats,omitempty"`
 	WeekdayData             [7]WeekdayItem                             `json:"weekday_data"`
@@ -570,6 +572,7 @@ func cloneFailureAnalysis(source *FailureAnalysisData) *FailureAnalysisData {
 	copyValue.ByReason = append([]FailureReasonStat(nil), source.ByReason...)
 	copyValue.ByToolReason = append([]FailureToolReasonStat(nil), source.ByToolReason...)
 	copyValue.ByModelReason = append([]FailureModelReasonStat(nil), source.ByModelReason...)
+	copyValue.ByNature = append([]nameCount(nil), source.ByNature...)
 	copyValue.Samples = append([]ToolFailureSample(nil), source.Samples...)
 	return &copyValue
 }

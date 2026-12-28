@@ -497,6 +497,7 @@ type ToolModelStatItem struct {
 
 // ToolFailureSample 工具失败样例（只保存短摘要，不保存完整对话）
 type ToolFailureSample struct {
+	Nature         string `json:"nature,omitempty"`
 	Tool           string `json:"tool"`
 	Model          string `json:"model,omitempty"`
 	Kind           string `json:"kind"`
@@ -511,7 +512,9 @@ type ToolFailureSample struct {
 
 // FailureAnalysisData 失败原因细分分析结果
 type FailureAnalysisData struct {
-	TotalFailures int `json:"total_failures"`
+	FailureNatures map[failureNatureKey]int `json:"-"`
+	ByNature       []nameCount              `json:"by_nature,omitempty"`
+	TotalFailures  int                      `json:"total_failures"`
 	// TotalSuspected 疑似失败数（suspect_ 前缀原因合计）：仅文本/子串命中，
 	// 未被结构化信号确认，不计入 TotalFailures 与失败率。
 	TotalSuspected int                      `json:"total_suspected"`
@@ -1180,6 +1183,7 @@ type HourlyItem struct {
 
 // ProjectAggregate 一次遍历获取的所有统计数据
 type ProjectAggregate struct {
+	FailureNatures          map[failureNatureKey]int                `json:"-"`
 	CommandFailures         []CommandFailureEvent                   `json:"-"`
 	ProjectStats            map[string]*ProjectStatItem             `json:"-"`                // 项目统计（map用于快速查找）
 	Projects                []ProjectStatItem                       `json:"projects"`         // 项目列表（排序后）

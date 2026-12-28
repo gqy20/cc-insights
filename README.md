@@ -44,7 +44,11 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 | 想看可视化要自己搭 | `cc-insights web` → 单二进制本地起 Dashboard |
 | 让 AI 帮分析但数据是乱的 | 所有命令 `-j` 输出结构化 JSON → AI 直接消费 |
 
-用 `cc-insights cmd --provider codex -p 30d` 查看重复失败，或用 `cc-insights rec --provider codex -p 30d --id command.repeated_failure` 查看最频繁的一组。所选时间内，同一项目、会话、智能体和模型下，命令文本去除首尾空白后相同且确认失败至少 3 次就会列出。允许中间有成功或其他操作，首末失败间隔包含等待时间。复合命令按整条统计。新增字段 `repeated_failures` 只显示命令名和短指纹，不展示参数。缓存升级至 4.36，首次查询会重建。
+用 `cc-insights cmd --provider codex -p 30d` 查看重复失败，或用 `cc-insights rec --provider codex -p 30d --id command.repeated_failure` 查看最频繁的一组。所选时间内，同一项目、会话、智能体和模型下，命令文本去除首尾空白后相同且确认失败至少 3 次就会列出。允许中间有成功或其他操作，首末失败间隔包含等待时间。复合命令按整条统计。新增字段 `repeated_failures` 只显示命令名和短指纹，不展示参数。
+
+用 `cc-insights err --provider codex -p 30d` 查看 `by_nature`，用 `cc-insights why --provider codex -p 30d --nature invalid_glob` 筛选已保留的样例。网页「失败原因」支持切换到「按性质查看」。缓存升级至 4.37，首次查询会重建。
+
+每次确认失败按错误信号推断一个性质。标签为 `shell_syntax`、`invalid_glob`、`invalid_argument`、`missing_dependency`、`environment`、`network`、`timeout`、`rate_limit`、`access`、`not_found`、`test_failure`、`lint_failure`、`expected_status` 和 `other`。状态轮询等可能属于预期行为，原始失败率仍保留。疑似失败不参与分类，重复失败在 `cmd` 中独立统计。长文本只检查首尾各 4 KiB，样例数量有上限，筛选结果可能少于汇总数。
 
 复合命令整体失败且无法定位步骤时，工具层保留一次失败，涉及的每个不同命令各记一次未归因（`unattributed_count`），不计为该命令成功或失败。失败率仍按确认失败数除以调用数计算。独立执行 `rg` 返回 1 且无错误输出时表示无匹配。
 
