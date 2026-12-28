@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -35,8 +34,18 @@ type projectFileResult struct {
 	Aggregate *ProjectAggregate
 }
 
+func sameDataDir(a, b string) bool {
+	return filepath.FromSlash(a) == filepath.FromSlash(b)
+}
+
 // BuildFullCache 构建完整缓存
 func (cb *CacheBuilder) BuildFullCache() error {
+	previous, _ := LoadCacheFile(cb.CachePath)
+	_, err := cb.buildFullCache(previous)
+	return err
+}
+
+func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) {
 	buildStartedAt := time.Now()
 	buildID := buildStartedAt.UTC().Format("20060102T150405.000000000Z")
 	Info("开始构建完整缓存")
@@ -48,17 +57,16 @@ func (cb *CacheBuilder) BuildFullCache() error {
 	provider := resolveProvider(cb.Provider, dataDir)
 	rulesHash, err := currentBashRulesHash()
 	if err != nil {
-		return fmt.Errorf("加载 Bash 规则失败: %w", err)
+		return nil, fmt.Errorf("加载 Bash 规则失败: %w", err)
 	}
 
-	previous, _ := LoadCacheFile(cb.CachePath)
-	if previous != nil && (previous.Version != CacheVersion || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || previous.DataDir != dataDir) {
+	if previous != nil && (previous.Version != CacheVersion || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
 		previous = nil
 	}
 
 	aggregate, projectFiles, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, previous)
 	if err != nil {
-		return fmt.Errorf("解析项目数据失败: %w", err)
+		return nil, fmt.Errorf("解析项目数据失败: %w", err)
 	}
 	if reused > 0 || parsed > 0 {
 		Info("项目文件处理完成", "reused", reused, "parsed", parsed)
@@ -67,7 +75,7 @@ func (cb *CacheBuilder) BuildFullCache() error {
 	// 数据护栏：重建结果为空但旧缓存有数据时拒绝落盘，
 	// 防御并发/异常路径把好缓存清成空缓存（要清空请删除缓存文件或 force）。
 	if aggregate.EmptyMessages() && previous != nil && previous.TotalMessages > 0 {
-		return fmt.Errorf("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件", previous.TotalMessages)
+		return nil, fmt.Errorf("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件", previous.TotalMessages)
 	}
 
 	// 从已解析的 aggregate 中提取会话统计（无需重新遍历 projects 文件）
@@ -213,14 +221,14 @@ func (cb *CacheBuilder) BuildFullCache() error {
 	}
 	// 4. 保存缓存
 	if err := cache.Save(cb.CachePath); err != nil {
-		return fmt.Errorf("保存缓存失败: %w", err)
+		return nil, fmt.Errorf("保存缓存失败: %w", err)
 	}
 	if err := cache.SaveDiagnostics(diagnosticsCachePath(cb.CachePath)); err != nil {
 		Warn("保存诊断缓存失败", "error", err.Error())
 	}
 
 	Info("缓存构建完成", "messages", cache.TotalMessages, "sessions", cache.TotalSessions)
-	return nil
+	return cache, nil
 }
 
 func diagnosticsCachePath(cachePath string) string {
@@ -246,19 +254,11 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 		Provider:  config.Provider,
 	}
 
-	if !force && !builder.NeedsRebuild() {
-		Info("使用现有缓存", "cache_path", cachePath)
-		cache, err := LoadCacheFile(cachePath)
-		if err != nil {
-			Error("加载缓存失败", "error", err.Error())
-			return nil, fmt.Errorf("加载缓存失败: %w", err)
+	if !force {
+		if cache, _ := LoadCacheFile(cachePath); !builder.needsRebuild(cache) {
+			Info("使用现有缓存", "cache_path", cachePath)
+			return cache, nil
 		}
-		Info("缓存已加载",
-			"provider", cache.Provider,
-			"messages", cache.TotalMessages,
-			"sessions", cache.TotalSessions,
-		)
-		return cache, nil
 	}
 
 	lock, err := acquireCacheBuildLock(cachePath)
@@ -267,25 +267,16 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 	}
 	defer lock.release()
 
-	if force || builder.NeedsRebuild() {
+	cache, _ := LoadCacheFile(cachePath)
+	if force || builder.needsRebuild(cache) {
 		Info("正在构建缓存...", "cache_path", cachePath, "force", force)
 		start := time.Now()
-		if err := builder.BuildFullCache(); err != nil {
-			Error("缓存构建失败", "error", err.Error())
+		cache, err = builder.buildFullCache(cache)
+		if err != nil {
 			return nil, fmt.Errorf("构建缓存失败: %w", err)
 		}
-		elapsed := time.Since(start)
-		Info("缓存构建完成", "duration_sec", elapsed.Seconds())
-	} else {
-		Info("使用现有缓存", "cache_path", cachePath)
+		Info("缓存构建完成", "duration_sec", time.Since(start).Seconds())
 	}
-
-	cache, err := LoadCacheFile(cachePath)
-	if err != nil {
-		Error("加载缓存失败", "error", err.Error())
-		return nil, fmt.Errorf("加载缓存失败: %w", err)
-	}
-
 	Info("缓存已加载",
 		"provider", cache.Provider,
 		"messages", cache.TotalMessages,
@@ -403,14 +394,10 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previou
 	if provider == ProviderOpenCode && !fileExists(openCodeDBPathForDataDir(dataDir)) {
 		ocIdx = buildOpenCodeIndexInto(dataDir, aggregate)
 	}
-	parsedCaches, err := parseProjectFilesForCache(provider, toParse, cachedForParse, ocIdx)
-	if err != nil {
-		return nil, nil, 0, 0, err
-	}
-	for _, item := range parsedCaches {
+	parseProjectFilesForCache(provider, toParse, cachedForParse, ocIdx, func(item projectFileResult) {
 		mergeProjectAggregate(aggregate, item.Aggregate)
 		projectFiles[item.Info.RelPath] = item.Cache
-	}
+	})
 	if provider == ProviderClaude || provider == ProviderQoder {
 		recordInstalledSkillsLocked(aggregate, dataDir)
 	}
@@ -442,7 +429,7 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previou
 
 	aggregate.finalize()
 
-	return aggregate, projectFiles, reused, len(parsedCaches), nil
+	return aggregate, projectFiles, reused, len(toParse), nil
 }
 
 func listProjectJSONLFileInfos(dataDir string) ([]projectFileInfo, error) {
@@ -570,23 +557,15 @@ func logRootDirs(provider Provider, dataDir string) []string {
 	}
 }
 
-func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cached map[string]*ProjectFileCache, ocIdx *openCodeIndex) ([]projectFileResult, error) {
-	if len(files) == 0 {
-		return nil, nil
-	}
-	maxWorkers := runtime.NumCPU()
-	if len(files) < maxWorkers {
-		maxWorkers = len(files)
-	}
-
-	jobs := make(chan projectFileInfo, maxWorkers*2)
-	results := make(chan projectFileResult, len(files))
-	var wg sync.WaitGroup
-	for i := 0; i < maxWorkers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for info := range jobs {
+func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cached map[string]*ProjectFileCache, ocIdx *openCodeIndex, consume func(projectFileResult)) {
+	// files 已按路径排序。每个槽位只允许一个在途文件，按原顺序合并后再复用。
+	workers := min(len(files), runtime.GOMAXPROCS(0), 4)
+	results := make([]chan projectFileResult, workers)
+	for i := range workers {
+		results[i] = make(chan projectFileResult)
+		go func(out chan<- projectFileResult) {
+			for j := i; j < len(files); j += workers {
+				info := files[j]
 				var cache *ProjectFileCache
 				if provider == ProviderOpenCode && strings.HasSuffix(info.AbsPath, openCodeDBName) {
 					// 新版 opencode：sqlite 单库数据源（与 zcode 同机制）。
@@ -594,7 +573,7 @@ func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cache
 					if err := parseOpenCodeDBAggregate(info.AbsPath, TimeFilter{}, fileAggregate); err != nil {
 						Warn("opencode db 解析失败", "path", info.AbsPath, "error", err.Error())
 					}
-					results <- projectFileResult{
+					out <- projectFileResult{
 						Info:      info,
 						Aggregate: fileAggregate,
 						Cache: &ProjectFileCache{
@@ -610,7 +589,7 @@ func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cache
 					// opencode：part 文件自含调用+结果，按文件独立解析（文件不可变，天然增量）
 					fileAggregate := newProjectAggregate()
 					parseOpenCodePartFile(info.RelPath, info.AbsPath, ocIdx, fileAggregate)
-					results <- projectFileResult{
+					out <- projectFileResult{
 						Info:      info,
 						Aggregate: fileAggregate,
 						Cache: &ProjectFileCache{
@@ -642,13 +621,13 @@ func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cache
 							ParsedOffset: offset,
 							TailState:    snap,
 						}
-						results <- projectFileResult{Info: info, Aggregate: base, Cache: cache}
+						out <- projectFileResult{Info: info, Aggregate: base, Cache: cache}
 						continue
 					}
 				}
 				fileAggregate := newProjectAggregate()
 				consumed, tailState := parseLogFileAggregate(provider, info.AbsPath, TimeFilter{}, fileAggregate)
-				results <- projectFileResult{
+				out <- projectFileResult{
 					Info:      info,
 					Aggregate: fileAggregate,
 					Cache: &ProjectFileCache{
@@ -661,23 +640,11 @@ func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cache
 					},
 				}
 			}
-		}()
+		}(results[i])
 	}
-	for _, info := range files {
-		jobs <- info
+	for i := range files {
+		consume(<-results[i%workers])
 	}
-	close(jobs)
-	wg.Wait()
-	close(results)
-
-	items := make([]projectFileResult, 0, len(files))
-	for item := range results {
-		items = append(items, item)
-	}
-	sort.Slice(items, func(i, j int) bool {
-		return items[i].Info.RelPath < items[j].Info.RelPath
-	})
-	return items, nil
 }
 
 func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fileAggregate *ProjectAggregate) (int64, *SessionTailState) {
@@ -765,23 +732,18 @@ func (cb *CacheBuilder) RebuildIfChanged() error {
 
 // NeedsRebuild 检查是否需要重建缓存
 func (cb *CacheBuilder) NeedsRebuild() bool {
-	// 检查缓存文件是否存在
-	if _, err := os.Stat(cb.CachePath); os.IsNotExist(err) {
-		return true // 缓存不存在，需要重建
-	}
+	cache, _ := LoadCacheFile(cb.CachePath)
+	return cb.needsRebuild(cache)
+}
 
-	// 加载缓存
-	cache, err := LoadCacheFile(cb.CachePath)
-	if err != nil {
-		return true // 缓存损坏，需要重建
-	}
-	if cache.Version != CacheVersion {
+func (cb *CacheBuilder) needsRebuild(cache *CacheFile) bool {
+	if cache == nil || cache.Version != CacheVersion {
 		return true
 	}
 	if cache.Provider != string(resolveProvider(cb.Provider, cb.DataDir)) {
 		return true
 	}
-	if cache.DataDir != "" && cache.DataDir != cb.DataDir {
+	if cache.DataDir != "" && !sameDataDir(cache.DataDir, cb.DataDir) {
 		return true
 	}
 	rulesHash, err := currentBashRulesHash()

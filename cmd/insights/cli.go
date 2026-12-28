@@ -401,7 +401,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 	if cache.Provider != string(resolveProvider(cfg.Provider, cfg.DataDir)) {
 		return nil, fmt.Errorf("缓存 provider %s != %s", cache.Provider, cfg.Provider)
 	}
-	if cache.DataDir != "" && cache.DataDir != cfg.DataDir {
+	if cache.DataDir != "" && !sameDataDir(cache.DataDir, cfg.DataDir) {
 		return nil, fmt.Errorf("缓存数据目录 %s != %s", cache.DataDir, cfg.DataDir)
 	}
 	rulesHash, err := currentBashRulesHash()

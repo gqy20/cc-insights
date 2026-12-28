@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // --- chain command analysis: 多段 && 链式命令解析 ---
@@ -389,20 +390,35 @@ func rawJSONText(raw json.RawMessage) string {
 }
 
 func previewString(value string, limit int) string {
-	value = strings.Join(strings.Fields(value), " ")
-	// 安全化：替换引号和控制字符，防止破坏外层 JSON
-	value = strings.ReplaceAll(value, `"`, "'")
-	value = strings.ReplaceAll(value, "\\", "/")
+	if limit <= 0 {
+		return ""
+	}
 	var sb strings.Builder
-	sb.Grow(len(value))
-	for _, r := range value {
-		if r >= 32 && r != 127 {
+	sb.Grow(min(len(value), limit))
+	space := false
+	for field := range strings.FieldsSeq(value) {
+		if space {
+			if sb.Len() == limit {
+				break
+			}
+			sb.WriteByte(' ')
+		}
+		space = true
+		for _, r := range field {
+			if r < 32 || r == 127 {
+				continue
+			}
+			if sb.Len()+utf8.RuneLen(r) > limit {
+				return sb.String()
+			}
+			switch r {
+			case '"':
+				r = '\''
+			case '\\':
+				r = '/'
+			}
 			sb.WriteRune(r)
 		}
 	}
-	value = sb.String()
-	if len(value) > limit {
-		return value[:limit]
-	}
-	return value
+	return sb.String()
 }

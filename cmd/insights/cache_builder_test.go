@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -715,5 +716,43 @@ func TestRefreshCacheForConfigUsesFreshCacheDespiteLock(t *testing.T) {
 	}
 	if _, err := os.Stat(cachePath + ".lock"); err != nil {
 		t.Fatalf("fresh-cache path should not touch lock file: %v", err)
+	}
+}
+
+func TestCacheParseWindowOrder(t *testing.T) {
+	dir := t.TempDir()
+	var files []projectFileInfo
+	for _, name := range strings.Fields("a b c d e f g h i") {
+		path := filepath.Join(dir, name+".jsonl")
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, projectFileInfo{AbsPath: path, RelPath: name})
+	}
+	n := 0
+	parseProjectFilesForCache(ProviderCodex, files, nil, nil, func(item projectFileResult) {
+		if item.Info.RelPath != files[n].RelPath || item.Cache.Path != files[n].RelPath {
+			t.Fatal(item.Info)
+		}
+		n++
+	})
+	if n != len(files) {
+		t.Fatalf("got %d results", n)
+	}
+}
+
+func TestPreviewStringBounded(t *testing.T) {
+	if got := previewString(" \na\t\"b\"\\c\x00\u3000中"+strings.Repeat("x", 1<<20), 10); got != "a 'b'/c " {
+		t.Fatalf("partial UTF-8 or incorrect escaping: %q", got)
+	}
+	if got := previewString("中文", 3); got != "中" {
+		t.Fatal(got)
+	}
+}
+
+func TestSameDataDirSeparators(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "logs")
+	if !sameDataDir(dir, filepath.ToSlash(dir)) || sameDataDir(dir, dir+"2") {
+		t.Fatal("cache directory mismatch")
 	}
 }

@@ -746,7 +746,7 @@ func loadStaleProviderCache(config Config, provider Provider) (*CacheFile, bool)
 	}
 	if cache.Version != CacheVersion ||
 		cache.Provider != string(provider) ||
-		(cache.DataDir != "" && cache.DataDir != config.DataDir) {
+		(cache.DataDir != "" && !sameDataDir(cache.DataDir, config.DataDir)) {
 		return nil, false
 	}
 	rulesHash, err := currentBashRulesHash()
