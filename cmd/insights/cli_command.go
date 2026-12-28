@@ -10,6 +10,7 @@ func buildCLICommandReport(data *DashboardData, limit int) cliCommandReport {
 		return report
 	}
 
+	report.RepeatedFailures = limitSlice(data.CommandAnalysis.RepeatedFailures, limit)
 	report.ByFamily = limitSlice(data.CommandAnalysis.BashFamilies, limit)
 	report.ByCommand = limitSlice(data.CommandAnalysis.BashCommands, limit)
 	report.RiskyCommands = limitSlice(data.CommandAnalysis.RiskyCommands, limit)

@@ -91,14 +91,15 @@ type cliCostReport struct {
 }
 
 type cliCommandReport struct {
-	Provider      string                  `json:"provider"`
-	TimeRange     TimeRangeInfo           `json:"time_range"`
-	TotalCommands int                     `json:"total_commands"`
-	TotalCalls    int                     `json:"total_calls"`
-	ByFamily      []BashCommandFamilyStat `json:"by_family"`
-	ByCommand     []BashCommandStat       `json:"by_command"`
-	RiskyCommands []BashCommandStat       `json:"risky_commands"`
-	Insights      []string                `json:"insights"`
+	RepeatedFailures []RepeatedCommandFailure `json:"repeated_failures,omitempty"`
+	Provider         string                   `json:"provider"`
+	TimeRange        TimeRangeInfo            `json:"time_range"`
+	TotalCommands    int                      `json:"total_commands"`
+	TotalCalls       int                      `json:"total_calls"`
+	ByFamily         []BashCommandFamilyStat  `json:"by_family"`
+	ByCommand        []BashCommandStat        `json:"by_command"`
+	RiskyCommands    []BashCommandStat        `json:"risky_commands"`
+	Insights         []string                 `json:"insights"`
 }
 
 type cliRecommendationReport struct {

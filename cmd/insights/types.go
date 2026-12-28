@@ -403,11 +403,12 @@ type AgentModelStat struct {
 
 // CommandAnalysisData Bash 与文件操作分析结果
 type CommandAnalysisData struct {
-	BashCommands   []BashCommandStat       `json:"bash_commands"`
-	BashFamilies   []BashCommandFamilyStat `json:"bash_families"`
-	RiskyCommands  []BashCommandStat       `json:"risky_commands"`
-	FileOperations []FileOperationStat     `json:"file_operations"`
-	ByModel        []BashCommandModelStat  `json:"by_model,omitempty"`
+	RepeatedFailures []RepeatedCommandFailure `json:"repeated_failures,omitempty"`
+	BashCommands     []BashCommandStat        `json:"bash_commands"`
+	BashFamilies     []BashCommandFamilyStat  `json:"bash_families"`
+	RiskyCommands    []BashCommandStat        `json:"risky_commands"`
+	FileOperations   []FileOperationStat      `json:"file_operations"`
+	ByModel          []BashCommandModelStat   `json:"by_model,omitempty"`
 }
 
 // BashCommandFamilyStat Bash 命令族统计
@@ -1179,6 +1180,7 @@ type HourlyItem struct {
 
 // ProjectAggregate 一次遍历获取的所有统计数据
 type ProjectAggregate struct {
+	CommandFailures         []CommandFailureEvent                   `json:"-"`
 	ProjectStats            map[string]*ProjectStatItem             `json:"-"`                // 项目统计（map用于快速查找）
 	Projects                []ProjectStatItem                       `json:"projects"`         // 项目列表（排序后）
 	WeekdayData             [7]WeekdayItem                          `json:"-"`                // 星期数据

@@ -416,6 +416,7 @@ func filterModels(data *DashboardData, model string) {
 	}
 	// command: 按模型归因重建该模型的 Bash 命令主列表（不用跨模型总数）
 	if data.CommandAnalysis != nil {
+		data.CommandAnalysis.RepeatedFailures = filterSlice(data.CommandAnalysis.RepeatedFailures, func(r RepeatedCommandFailure) bool { return matchContains(model, r.Model) })
 		data.CommandAnalysis.ByModel = filterSlice(data.CommandAnalysis.ByModel, func(item BashCommandModelStat) bool {
 			return matchContains(model, item.Model)
 		})
@@ -599,6 +600,7 @@ func filterCommands(data *DashboardData, family string) {
 		return strings.Contains(strings.ToLower(item.CommandName), strings.ToLower(family)) ||
 			strings.Contains(strings.ToLower(item.SampleCommand), strings.ToLower(family))
 	})
+	data.CommandAnalysis.RepeatedFailures = filterSlice(data.CommandAnalysis.RepeatedFailures, func(r RepeatedCommandFailure) bool { return matchContains(family, r.Command) })
 	data.CommandAnalysis.RiskyCommands = filterSlice(data.CommandAnalysis.RiskyCommands, func(item BashCommandStat) bool {
 		return strings.Contains(strings.ToLower(item.CommandName), strings.ToLower(family)) ||
 			strings.Contains(strings.ToLower(item.SampleCommand), strings.ToLower(family))

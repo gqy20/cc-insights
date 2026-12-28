@@ -214,6 +214,7 @@ func mergeProjectAggregate(dst, src *ProjectAggregate) {
 		dstStat := ensureFailureModelReasonStat(dst, stat.Model, stat.Category, stat.Reason)
 		dstStat.Count += stat.Count
 	}
+	dst.CommandFailures = append(dst.CommandFailures, src.CommandFailures...)
 	remainingFailures := maxFailureSamples - len(dst.FailureSamples)
 	if remainingFailures > 0 {
 		samples := src.FailureSamples
@@ -654,6 +655,7 @@ func aggregateToProjectFileAggregateWithDaily(src *ProjectAggregate, includeDail
 		FailureReasons:          make(map[string]FailureReasonStat, len(src.FailureReasons)),
 		FailureToolReasons:      make(map[string]FailureToolReasonStat, len(src.FailureToolReasons)),
 		FailureModelReasons:     make(map[string]FailureModelReasonStat, len(src.FailureModelReasons)),
+		CommandFailures:         append([]CommandFailureEvent(nil), src.CommandFailures...),
 		FailureSamples:          append([]ToolFailureSample(nil), src.FailureSamples...),
 		SessionStats:            make(map[string]SessionAnalysisItem, len(src.SessionStatsMap)),
 		SessionQueueOps:         copyIntMap(src.SessionQueueOps),
@@ -939,6 +941,7 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 		statCopy := stat
 		out.FailureModelReasons[key] = &statCopy
 	}
+	out.CommandFailures = append([]CommandFailureEvent(nil), src.CommandFailures...)
 	out.FailureSamples = append([]ToolFailureSample(nil), src.FailureSamples...)
 	for key, stat := range src.SessionStats {
 		statCopy := stat

@@ -112,6 +112,12 @@ func writeTable(value any, w io.Writer) error {
 				fmt.Fprintf(w, "    %s\n", item.SampleCommand)
 			}
 		}
+		if len(v.RepeatedFailures) > 0 {
+			fmt.Fprintln(w, "\n重复失败命令")
+			for _, r := range v.RepeatedFailures {
+				fmt.Fprintln(w, "- "+r.summary(v.Provider))
+			}
+		}
 		if len(v.RiskyCommands) > 0 {
 			fmt.Fprintln(w, "\n高风险命令:")
 			for _, item := range v.RiskyCommands {
@@ -357,6 +363,12 @@ func writeMarkdown(value any, w io.Writer) error {
 			fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, 未归因 %s, top `%s`\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
 			if item.SampleCommand != "" {
 				fmt.Fprintf(w, "  - %s\n", item.SampleCommand)
+			}
+		}
+		if len(v.RepeatedFailures) > 0 {
+			fmt.Fprintln(w, "\n重复失败命令")
+			for _, r := range v.RepeatedFailures {
+				fmt.Fprintln(w, "- "+r.summary(v.Provider))
 			}
 		}
 		if len(v.RiskyCommands) > 0 {

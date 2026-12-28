@@ -163,6 +163,7 @@ func addToolResultLocked(agg *ProjectAggregate, call pendingToolCall, classifica
 		recordSkillSessionToolResultLocked(agg, call, true, false)
 		addAgentToolResultLocked(agg, call, true, false)
 		addSessionToolResultLocked(agg, call, true, false)
+		recordCommandFailure(agg, call, timestamp)
 		addCommandOrFileResultLocked(agg, call, true, false)
 		recordFailureAnalysisLocked(agg, call, classification)
 		// file_analysis: 按文件记录 Edit 失败原因

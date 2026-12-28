@@ -384,10 +384,11 @@ func (agg *ProjectAggregate) finalizeAgentAnalysis() {
 
 func (agg *ProjectAggregate) finalizeCommandAnalysis() {
 	analysis := &CommandAnalysisData{
-		BashCommands:   make([]BashCommandStat, 0, len(agg.BashCommandStats)),
-		BashFamilies:   make([]BashCommandFamilyStat, 0),
-		RiskyCommands:  make([]BashCommandStat, 0),
-		FileOperations: make([]FileOperationStat, 0, len(agg.FileOperationStats)),
+		RepeatedFailures: repeatedCommandFailures(agg.CommandFailures),
+		BashCommands:     make([]BashCommandStat, 0, len(agg.BashCommandStats)),
+		BashFamilies:     make([]BashCommandFamilyStat, 0),
+		RiskyCommands:    make([]BashCommandStat, 0),
+		FileOperations:   make([]FileOperationStat, 0, len(agg.FileOperationStats)),
 	}
 	familyStats := make(map[string]*BashCommandFamilyStat)
 	for _, stat := range agg.BashCommandStats {

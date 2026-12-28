@@ -37,7 +37,8 @@ import (
 // 4.33 DSH tool/result 顶层 error.name/code 计入确认失败。
 // 4.34 Codex .jsonl.zst 透明解压；缓存新增命令分层 CommandStrata。
 // 4.35 命令链未归因计数、独立 rg 无匹配及 DSH 嵌套调用。
-const CacheVersion = "4.35"
+// 4.36 保留命令失败指纹与时间，支持跨日重复失败检测。
+const CacheVersion = "4.36"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
@@ -107,6 +108,7 @@ type ProjectFileCache struct {
 
 // ProjectFileAggregate 可序列化的文件级聚合快照
 type ProjectFileAggregate struct {
+	CommandFailures         []CommandFailureEvent                      `json:"-"`
 	ProjectStats            map[string]ProjectStatItem                 `json:"project_stats,omitempty"`
 	WeekdayData             [7]WeekdayItem                             `json:"weekday_data"`
 	DailyActivity           map[string]int                             `json:"daily_activity,omitempty"`
@@ -638,6 +640,7 @@ func cloneCommandAnalysis(source *CommandAnalysisData) *CommandAnalysisData {
 	copyValue := *source
 	copyValue.BashCommands = append([]BashCommandStat(nil), source.BashCommands...)
 	copyValue.BashFamilies = append([]BashCommandFamilyStat(nil), source.BashFamilies...)
+	copyValue.RepeatedFailures = append([]RepeatedCommandFailure(nil), source.RepeatedFailures...)
 	copyValue.RiskyCommands = append([]BashCommandStat(nil), source.RiskyCommands...)
 	copyValue.FileOperations = append([]FileOperationStat(nil), source.FileOperations...)
 	return &copyValue

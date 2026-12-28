@@ -1,5 +1,10 @@
 version: 1
 rules:
+  - id: command.repeated_failure
+    metric: repeated_command_failures
+    threshold: 同一会话、项目、智能体和模型下相同命令确认失败 >= 3 次
+    source: command_analysis.repeated_failures
+    rationale: 重复失败可能来自未修正的命令或状态轮询，应先检查第一次失败。
   - id_prefix: command.family.high_failure.
     metric: bash_family_failure_rate
     threshold: 调用次数 >= 30 且失败率 >= 30%

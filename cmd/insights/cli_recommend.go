@@ -161,6 +161,8 @@ func buildDiagnosticTrigger(finding diagnosticFinding) *diagnosticTrigger {
 
 func diagnosticTriggerValue(finding diagnosticFinding) string {
 	switch {
+	case finding.ID == "command.repeated_failure":
+		return evidenceValue(finding, "最多失败次数")
 	case strings.HasPrefix(finding.ID, "command.family.high_failure."):
 		return evidenceValue(finding, "失败率")
 	case finding.ID == "command.other.high_ratio":
@@ -203,6 +205,9 @@ func diagnosticTriggerValue(finding diagnosticFinding) string {
 }
 
 func buildDiagnosticExamples(data *DashboardData, finding diagnosticFinding, limit int) []diagnosticExample {
+	if finding.ID == "command.repeated_failure" {
+		return nil
+	}
 	if data == nil || data.FailureAnalysis == nil || limit <= 0 {
 		return nil
 	}
@@ -320,6 +325,9 @@ func failureRootCauses(finding diagnosticFinding, examples []diagnosticExample) 
 }
 
 func commandRootCauses(finding diagnosticFinding, examples []diagnosticExample) []diagnosticRootCause {
+	if finding.ID == "command.repeated_failure" {
+		return []diagnosticRootCause{{Type: "repeated_command_failure", Confidence: "medium", Summary: finding.Interpretation, Evidence: []string{finding.Summary}, RecommendationTarget: "workflow"}}
+	}
 	family := strings.ToLower(evidenceValue(finding, "命令族"))
 	if cause, ok := detailedFailureRootCause(finding, examples); ok {
 		cause.Confidence = minConfidence(cause.Confidence, finding.Confidence)
@@ -600,6 +608,8 @@ func diagnosticActions(finding diagnosticFinding) []diagnosticAction {
 func actionForRootCause(cause diagnosticRootCause) diagnosticAction {
 	action := genericActionForTarget(cause.RecommendationTarget)
 	switch cause.Type {
+	case "repeated_command_failure":
+		action = "核对首个错误和后续状态，区分等待中的检查与需要修正的命令，避免原样重复执行。"
 	case "missing_path", "missing_path_or_file_assumption":
 		action = "补充项目目录结构、常用文件入口和执行前检查路径存在的约定。"
 	case "wrong_workdir":
@@ -736,6 +746,16 @@ func buildCommandDiagnostics(data *DashboardData) []diagnosticFinding {
 	}
 	var findings []diagnosticFinding
 	totalCalls := 0
+	if rows := data.CommandAnalysis.RepeatedFailures; len(rows) > 0 {
+		r := rows[0]
+		findings = append(findings, diagnosticFinding{
+			ID: "command.repeated_failure", Category: "command", Severity: "high", Title: "同一会话重复执行失败命令", Summary: r.summary(data.Provider),
+			Evidence:       []diagnosticEvidence{{Label: "重复失败组数", Value: formatInt(len(rows))}, {Label: "最多失败次数", Value: formatInt(r.Count)}, {Label: "会话", Value: r.SessionID}},
+			Interpretation: "相同命令多次失败，可能是重复重试或轮询。间隔包含其他操作。",
+			NextSteps:      []string{"用 cmd 查看重复失败组，回到会话核对首次报错。先修正参数或环境，再决定是否重试。"},
+			Confidence:     "high",
+		})
+	}
 	familyFailureFindings := make([]diagnosticFinding, 0)
 	for _, family := range data.CommandAnalysis.BashFamilies {
 		totalCalls += family.CallCount
