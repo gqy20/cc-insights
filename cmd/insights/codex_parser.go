@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -13,10 +14,10 @@ import (
 
 var codexExitCodeExpr = regexp.MustCompile(`(?i)(?:exit code|exited with code|exit status)\s+(-?\d+)`)
 
-type codexRecord struct {
-	Timestamp string          `json:"timestamp"`
-	Type      string          `json:"type"`
-	Payload   json.RawMessage `json:"payload"`
+type codexRecord[T any] struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Payload   T      `json:"payload"`
 }
 
 type codexSessionState struct {
@@ -69,9 +70,16 @@ func parseCodexSessionFileAggregate(filePath string, tf TimeFilter, agg *Project
 func scanCodexRecords(r io.Reader, state *codexSessionState, tf TimeFilter, agg *ProjectAggregate) (int64, error) {
 	scanner := newJSONLScanner(r)
 	for scanner.Scan() {
-		var record codexRecord
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
-			continue // 跳过损坏/非法 JSON 行
+		line := scanner.Bytes()
+		// 前缀只用于选择解码器，实际类型以完整 JSON 解码为准。
+		var record codexRecord[json.RawMessage]
+		var item codexRecord[codexResponseItem]
+		direct := bytes.Contains(line[:min(len(line), 128)], []byte(`"type":"response_item"`)) &&
+			json.Unmarshal(line, &item) == nil && item.Type == "response_item"
+		if direct {
+			record.Timestamp, record.Type = item.Timestamp, item.Type
+		} else if json.Unmarshal(line, &record) != nil {
+			continue
 		}
 		timestamp, hasTimestamp := parseProjectRecordTimestamp(record.Timestamp)
 
@@ -100,7 +108,13 @@ func scanCodexRecords(r io.Reader, state *codexSessionState, tf TimeFilter, agg 
 		case "turn_context":
 			recordCodexSessionSeen(agg, state, timestamp)
 		case "response_item":
-			parseCodexResponseItem(record.Payload, state, timestamp, agg)
+			if !direct {
+				item.Payload = codexResponseItem{}
+				if json.Unmarshal(record.Payload, &item.Payload) != nil {
+					continue
+				}
+			}
+			parseCodexResponseItem(item.Payload, state, timestamp, agg)
 		case "event_msg":
 			parseCodexEventMessage(record.Payload, state, timestamp, agg)
 		case "compacted":
@@ -289,21 +303,18 @@ func parseCodexTurnContext(raw json.RawMessage, state *codexSessionState) {
 	}
 }
 
-func parseCodexResponseItem(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
-	var payload struct {
-		Type      string          `json:"type"`
-		Role      string          `json:"role"`
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-		Input     json.RawMessage `json:"input"`
-		CallID    string          `json:"call_id"`
-		Status    string          `json:"status"`
-		Output    json.RawMessage `json:"output"`
-	}
-	if json.Unmarshal(raw, &payload) != nil {
-		return
-	}
+type codexResponseItem struct {
+	Type      string          `json:"type"`
+	Role      string          `json:"role"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+	Input     json.RawMessage `json:"input"`
+	CallID    string          `json:"call_id"`
+	Status    string          `json:"status"`
+	Output    json.RawMessage `json:"output"`
+}
 
+func parseCodexResponseItem(payload codexResponseItem, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
 	switch payload.Type {
 	case "message":
 		if payload.Role == "assistant" {

@@ -859,6 +859,11 @@ func aggregateToProjectFileAggregateWithDaily(src *ProjectAggregate, includeDail
 }
 
 func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate {
+	return restoreProjectFileAggregate(src, nil)
+}
+
+// dst 非空时直接合并；追加解析时则还原为独立、可修改的聚合。
+func restoreProjectFileAggregate(src ProjectFileAggregate, dst *ProjectAggregate) *ProjectAggregate {
 	out := newProjectAggregate()
 	for key, stat := range src.ProjectStats {
 		statCopy := stat
@@ -886,23 +891,40 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 	if len(src.DailyHourlyCounts) > 0 {
 		out.DailyHourlyCounts = copyDailyHourlyCounts(src.DailyHourlyCounts)
 	}
-	for date, runtimeSnapshot := range src.DailyRuntime {
-		out.DailyRuntime[date] = projectFileAggregateToAggregate(runtimeSnapshot)
-	}
-	for date, projects := range src.DailyProjectRuntime {
-		for project, runtimeSnapshot := range projects {
-			if out.DailyProjectRuntime[date] == nil {
-				out.DailyProjectRuntime[date] = make(map[string]*ProjectAggregate)
-			}
-			out.DailyProjectRuntime[date][project] = projectFileAggregateToAggregate(runtimeSnapshot)
+	if dst != nil {
+		// 复用文件时逐个合并子快照，避免同时保留完整的中间树。
+		for date, snapshot := range src.DailyRuntime {
+			restoreProjectFileAggregate(snapshot, ensureDailyRuntimeAggregate(dst, date))
 		}
-	}
-	for date, sessions := range src.DailySessionRuntime {
-		for sessionID, runtimeSnapshot := range sessions {
-			if out.DailySessionRuntime[date] == nil {
-				out.DailySessionRuntime[date] = make(map[string]*ProjectAggregate)
+		for date, projects := range src.DailyProjectRuntime {
+			for project, snapshot := range projects {
+				restoreProjectFileAggregate(snapshot, ensureDailyProjectRuntimeAggregate(dst, date, project))
 			}
-			out.DailySessionRuntime[date][sessionID] = projectFileAggregateToAggregate(runtimeSnapshot)
+		}
+		for date, sessions := range src.DailySessionRuntime {
+			for id, snapshot := range sessions {
+				restoreProjectFileAggregate(snapshot, ensureDailySessionRuntimeAggregate(dst, date, id))
+			}
+		}
+	} else {
+		for date, runtimeSnapshot := range src.DailyRuntime {
+			out.DailyRuntime[date] = projectFileAggregateToAggregate(runtimeSnapshot)
+		}
+		for date, projects := range src.DailyProjectRuntime {
+			for project, runtimeSnapshot := range projects {
+				if out.DailyProjectRuntime[date] == nil {
+					out.DailyProjectRuntime[date] = make(map[string]*ProjectAggregate)
+				}
+				out.DailyProjectRuntime[date][project] = projectFileAggregateToAggregate(runtimeSnapshot)
+			}
+		}
+		for date, sessions := range src.DailySessionRuntime {
+			for sessionID, runtimeSnapshot := range sessions {
+				if out.DailySessionRuntime[date] == nil {
+					out.DailySessionRuntime[date] = make(map[string]*ProjectAggregate)
+				}
+				out.DailySessionRuntime[date][sessionID] = projectFileAggregateToAggregate(runtimeSnapshot)
+			}
 		}
 	}
 	out.HourlyCounts = src.HourlyCounts
@@ -928,7 +950,6 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 	}
 	out.ContextStats = cloneContextAnalysis(src.ContextStats)
 	out.TaskAgg = cloneTaskAgg(src.TaskAgg)
-	out.BudgetTimeline = append([]BudgetTimelineItem(nil), src.BudgetTimeline...)
 	for key, stat := range src.ToolStats {
 		statCopy := stat
 		out.ToolStats[key] = &statCopy
@@ -949,9 +970,6 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 		statCopy := stat
 		out.FailureModelReasons[key] = &statCopy
 	}
-	out.CommandFailures = append([]CommandFailureEvent(nil), src.CommandFailures...)
-	out.FailureNatures = maps.Clone(src.FailureNatures)
-	out.FailureSamples = append([]ToolFailureSample(nil), src.FailureSamples...)
 	for key, stat := range src.SessionStats {
 		statCopy := stat
 		out.SessionStatsMap[key] = &statCopy
@@ -1006,7 +1024,6 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 		budgetCopy := *src.BudgetSummary
 		out.BudgetSummary = &budgetCopy
 	}
-	out.EventSamples = append([]EventSample(nil), src.EventSamples...)
 	for key, stat := range src.AgentStats {
 		statCopy := stat
 		out.AgentStats[key] = &statCopy
@@ -1068,12 +1085,29 @@ func projectFileAggregateToAggregate(src ProjectFileAggregate) *ProjectAggregate
 		statCopy := stat
 		out.ToolPerfStats[key] = &statCopy
 	}
-	out.SlowestCalls = append([]ToolSlowCallItem(nil), src.SlowestCalls...)
 	// turn duration: restore scalars + slow turns Top-N
 	out.TurnCount = src.TurnCount
 	out.TurnTotalDurationMs = src.TurnTotalDurationMs
 	out.TurnMaxDurationMs = src.TurnMaxDurationMs
+	if dst != nil {
+		// mergeProjectAggregate 只读这些字段，目标拥有自己的切片和计数表。
+		out.CommandFailures = src.CommandFailures
+		out.FailureSamples = src.FailureSamples
+		out.BudgetTimeline = src.BudgetTimeline
+		out.EventSamples = src.EventSamples
+		out.SlowestCalls = src.SlowestCalls
+		out.SlowTurns = src.SlowTurns
+		out.FailureNatures = src.FailureNatures
+		mergeProjectAggregate(dst, out)
+		return dst
+	}
+	out.CommandFailures = append([]CommandFailureEvent(nil), src.CommandFailures...)
+	out.FailureSamples = append([]ToolFailureSample(nil), src.FailureSamples...)
+	out.BudgetTimeline = append([]BudgetTimelineItem(nil), src.BudgetTimeline...)
+	out.EventSamples = append([]EventSample(nil), src.EventSamples...)
+	out.SlowestCalls = append([]ToolSlowCallItem(nil), src.SlowestCalls...)
 	out.SlowTurns = append([]TurnSlowItem(nil), src.SlowTurns...)
+	out.FailureNatures = maps.Clone(src.FailureNatures)
 	return out
 }
 

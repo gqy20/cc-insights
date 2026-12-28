@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -754,5 +755,83 @@ func TestSameDataDirSeparators(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "logs")
 	if !sameDataDir(dir, filepath.ToSlash(dir)) || sameDataDir(dir, dir+"2") {
 		t.Fatal("cache directory mismatch")
+	}
+}
+
+func TestMergeCachedSnapshotsMatchesRestore(t *testing.T) {
+	source := newProjectAggregate()
+	for _, part := range []*ProjectAggregate{source, ensureDailyRuntimeAggregate(source, "day"), ensureDailySessionRuntimeAggregate(source, "day", "id"), ensureDailyProjectRuntimeAggregate(source, "day", "project")} {
+		part.EventTypes["event"] = 2
+		part.CommandFailures = []CommandFailureEvent{{Command: "test"}}
+		part.FailureSamples = []ToolFailureSample{{Tool: "tool"}}
+	}
+	snapshot := aggregateToProjectFileAggregate(source)
+	got, want := newProjectAggregate(), newProjectAggregate()
+	for range 2 {
+		restoreProjectFileAggregate(snapshot, got)
+		mergeProjectAggregate(want, projectFileAggregateToAggregate(snapshot))
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("cached merge differs from full restore")
+	}
+	got.DailyRuntime["day"].CommandFailures[0].Command = "changed"
+	got.FailureSamples[0].Tool = "changed"
+	if snapshot.DailyRuntime["day"].CommandFailures[0].Command != "test" || snapshot.FailureSamples[0].Tool != "tool" {
+		t.Fatal("source modified")
+	}
+}
+
+func TestCodexTypedRecordFallback(t *testing.T) {
+	decode := func(line string) *ProjectAggregate {
+		agg := newProjectAggregate()
+		state := &codexSessionState{SessionID: "s", PendingTools: make(map[string]*codexPendingTool)}
+		if _, err := scanCodexRecords(strings.NewReader(line), state, TimeFilter{}, agg); err != nil {
+			t.Fatal(err)
+		}
+		return agg
+	}
+	fast := decode(`{"type":"response_item","payload":{"type":"message","role":"user"}}`)
+	slow := decode(`{"payload":{"role":"user","type":"message"},"type": "response_item"}`)
+	if fast.EventTypes["response_item"] != 1 || !reflect.DeepEqual(fast, slow) {
+		t.Fatal("response paths differ")
+	}
+	other := decode(`{"payload":{"type":"response_item"},"type":"event_msg"}`)
+	if other.EventTypes["event_msg:response_item"] != 1 {
+		t.Fatal("nested type used for dispatch")
+	}
+}
+
+func TestScannerReleasesOversizedLine(t *testing.T) {
+	input := strings.Repeat("x", 2<<20) + "\nok\n"
+	s := newJSONLScanner(strings.NewReader(input))
+	if !s.Scan() || !s.Scan() || string(s.Bytes()) != "ok" || cap(s.line) > 1<<20 || s.Consumed() != int64(len(input)) {
+		t.Fatal("oversized line retained or offset lost")
+	}
+}
+
+func BenchmarkCachedSnapshotMerge(b *testing.B) {
+	src := newProjectAggregate()
+	for _, id := range strings.Fields("a b c d e f g h") {
+		part := ensureDailySessionRuntimeAggregate(src, "day", id)
+		part.CommandFailures = make([]CommandFailureEvent, 100)
+		part.EventTypes["call"] = 100
+	}
+	snapshot := aggregateToProjectFileAggregate(src)
+	for _, direct := range []bool{false, true} {
+		name := "restore"
+		if direct {
+			name = "merge"
+		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				dst := newProjectAggregate()
+				if direct {
+					restoreProjectFileAggregate(snapshot, dst)
+				} else {
+					mergeProjectAggregate(dst, projectFileAggregateToAggregate(snapshot))
+				}
+			}
+		})
 	}
 }

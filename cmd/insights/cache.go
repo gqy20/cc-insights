@@ -380,7 +380,7 @@ func (cf *CacheFile) QueryByTimeRange(start, end time.Time) *CacheFile {
 			}
 			if runtimeSnapshot, ok := cf.DailyRuntime[date]; ok {
 				result.DailyRuntime[date] = runtimeSnapshot
-				mergeProjectAggregate(runtimeAggregate, projectFileAggregateToAggregate(runtimeSnapshot))
+				restoreProjectFileAggregate(runtimeSnapshot, runtimeAggregate)
 				hasRuntimeAggregate = true
 			}
 			if projects, ok := cf.DailyProjectRuntime[date]; ok {

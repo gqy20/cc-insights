@@ -388,7 +388,13 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 	if err := waitCacheBuildLockReleased(cachePath); err != nil {
 		return nil, err
 	}
-	cache, err := LoadCacheFile(diagnosticsCachePath(cachePath))
+	cb := &CacheBuilder{Provider: cfg.Provider, DataDir: cfg.DataDir, CachePath: cachePath}
+	lastDataMod, modErr := cb.GetLastDataModified()
+	diagnostics := diagnosticsCachePath(cachePath)
+	if info, err := os.Stat(diagnostics); err == nil && modErr == nil && lastDataMod.After(info.ModTime()) {
+		return nil, fmt.Errorf("数据已更新于 %s，快照过期", lastDataMod.Format("2006-01-02 15:04:05"))
+	}
+	cache, err := LoadCacheFile(diagnostics)
 	if err != nil {
 		cache, err = LoadCacheFile(cachePath)
 	}
@@ -413,9 +419,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 	}
 	// 数据有更新时快照即为过期，避免 err/why 等轻量路径在活跃
 	// session 期间静默输出旧数据（刷新走文件级增量，代价可控）。
-	cb := &CacheBuilder{Provider: cfg.Provider, DataDir: cfg.DataDir, CachePath: cachePath}
-	lastDataMod, err := cb.GetLastDataModified()
-	if err == nil && lastDataMod.After(cache.LastUpdate) {
+	if modErr == nil && lastDataMod.After(cache.LastUpdate) {
 		return nil, fmt.Errorf("数据已更新于 %s，快照过期", lastDataMod.Format("2006-01-02 15:04:05"))
 	}
 	return cache, nil

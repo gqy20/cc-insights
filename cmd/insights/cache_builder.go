@@ -45,6 +45,14 @@ func (cb *CacheBuilder) BuildFullCache() error {
 	return err
 }
 
+func logCachePhase(phase string, started time.Time) time.Time {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	now := time.Now()
+	Info("缓存阶段", "phase", phase, "elapsed_ms", now.Sub(started).Milliseconds(), "heap_mib", mem.HeapAlloc>>20)
+	return now
+}
+
 func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) {
 	buildStartedAt := time.Now()
 	buildID := buildStartedAt.UTC().Format("20060102T150405.000000000Z")
@@ -64,7 +72,12 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		previous = nil
 	}
 
-	aggregate, projectFiles, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, previous)
+	var priorFiles map[string]*ProjectFileCache
+	var priorMessages int
+	if previous != nil {
+		priorFiles, priorMessages = previous.ProjectFiles, previous.TotalMessages
+	}
+	aggregate, projectFiles, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, priorFiles)
 	if err != nil {
 		return nil, fmt.Errorf("解析项目数据失败: %w", err)
 	}
@@ -72,10 +85,11 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		Info("项目文件处理完成", "reused", reused, "parsed", parsed)
 	}
 
+	phaseStart := logCachePhase("aggregate", buildStartedAt)
 	// 数据护栏：重建结果为空但旧缓存有数据时拒绝落盘，
 	// 防御并发/异常路径把好缓存清成空缓存（要清空请删除缓存文件或 force）。
-	if aggregate.EmptyMessages() && previous != nil && previous.TotalMessages > 0 {
-		return nil, fmt.Errorf("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件", previous.TotalMessages)
+	if aggregate.EmptyMessages() && priorMessages > 0 {
+		return nil, fmt.Errorf("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件", priorMessages)
 	}
 
 	// 从已解析的 aggregate 中提取会话统计（无需重新遍历 projects 文件）
@@ -145,6 +159,7 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 			cache.DailyProjectRuntime[date][project] = aggregateToProjectFileAggregateWithDaily(runtimeAgg, false)
 		}
 	}
+	aggregate.DailyProjectRuntime = nil
 	for date, sessions := range aggregate.DailySessionRuntime {
 		for sessionID, runtimeAgg := range sessions {
 			if runtimeAgg == nil {
@@ -156,6 +171,7 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 			cache.DailySessionRuntime[date][sessionID] = aggregateToProjectFileAggregateWithDaily(runtimeAgg, false)
 		}
 	}
+	aggregate.DailySessionRuntime = nil
 	// 填充 HourlyStats
 	for i := 0; i < 24; i++ {
 		count := aggregate.HourlyCounts[i]
@@ -219,14 +235,23 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 	if cache.BuildStats != nil {
 		cache.BuildStats.BuildDurationMs = time.Since(buildStartedAt).Milliseconds()
 	}
+	phaseStart = logCachePhase("summarize", phaseStart)
+	// 大缓存编码需要连续的 gob 缓冲区，先回收已转换的运行时聚合。
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	if mem.HeapAlloc >= 64<<20 {
+		runtime.GC()
+	}
 	// 4. 保存缓存
 	if err := cache.Save(cb.CachePath); err != nil {
 		return nil, fmt.Errorf("保存缓存失败: %w", err)
 	}
+	phaseStart = logCachePhase("save", phaseStart)
 	if err := cache.SaveDiagnostics(diagnosticsCachePath(cb.CachePath)); err != nil {
 		Warn("保存诊断缓存失败", "error", err.Error())
 	}
 
+	logCachePhase("diagnostics", phaseStart)
 	Info("缓存构建完成", "messages", cache.TotalMessages, "sessions", cache.TotalSessions)
 	return cache, nil
 }
@@ -254,8 +279,13 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 		Provider:  config.Provider,
 	}
 
+	loadStarted := time.Now()
+	var cache *CacheFile
+	var before os.FileInfo
 	if !force {
-		if cache, _ := LoadCacheFile(cachePath); !builder.needsRebuild(cache) {
+		before, _ = os.Stat(cachePath)
+		cache, _ = LoadCacheFile(cachePath)
+		if !builder.needsRebuild(cache) {
 			Info("使用现有缓存", "cache_path", cachePath)
 			return cache, nil
 		}
@@ -267,8 +297,14 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 	}
 	defer lock.release()
 
-	cache, _ := LoadCacheFile(cachePath)
+	// 等锁期间别的进程可能已原子替换缓存。只有同一份文件可复用。
+	after, _ := os.Stat(cachePath)
+	if cache == nil || before == nil || after == nil || !os.SameFile(before, after) ||
+		before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+		cache, _ = LoadCacheFile(cachePath)
+	}
 	if force || builder.needsRebuild(cache) {
+		logCachePhase("load_and_lock", loadStarted)
 		Info("正在构建缓存...", "cache_path", cachePath, "force", force)
 		start := time.Now()
 		cache, err = builder.buildFullCache(cache)
@@ -359,7 +395,7 @@ func splitRuntimeMCPToolName(tool string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
-func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previous *CacheFile) (*ProjectAggregate, map[string]*ProjectFileCache, int, int, error) {
+func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, priorFiles map[string]*ProjectFileCache) (*ProjectAggregate, map[string]*ProjectFileCache, int, int, error) {
 	provider := resolveProvider(cb.Provider, dataDir)
 	files, err := listLogFileInfos(provider, dataDir)
 	if err != nil {
@@ -372,29 +408,22 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previou
 	reused := 0
 
 	for _, info := range files {
-		if previous != nil && previous.ProjectFiles != nil {
-			if cached := previous.ProjectFiles[info.RelPath]; cached != nil && cached.Size == info.Size && cached.ModTimeUnix == info.ModTime {
-				fileAggregate := projectFileAggregateToAggregate(cached.Aggregate)
-				mergeProjectAggregate(aggregate, fileAggregate)
-				projectFiles[info.RelPath] = cached
-				reused++
-				continue
-			}
+		if cached := priorFiles[info.RelPath]; cached != nil && cached.Size == info.Size && cached.ModTimeUnix == info.ModTime {
+			restoreProjectFileAggregate(cached.Aggregate, aggregate)
+			projectFiles[info.RelPath] = cached
+			reused++
+			continue
 		}
 		toParse = append(toParse, info)
 	}
 
-	var cachedForParse map[string]*ProjectFileCache
-	if previous != nil {
-		cachedForParse = previous.ProjectFiles
-	}
 	// opencode：session/message 元数据每次重建轻量索引，消息级计数直接计入 aggregate；
 	// sqlite 布局（opencode.db）的索引与计数在 parseOpenCodeDBAggregate 内完成。
 	var ocIdx *openCodeIndex
 	if provider == ProviderOpenCode && !fileExists(openCodeDBPathForDataDir(dataDir)) {
 		ocIdx = buildOpenCodeIndexInto(dataDir, aggregate)
 	}
-	parseProjectFilesForCache(provider, toParse, cachedForParse, ocIdx, func(item projectFileResult) {
+	parseProjectFilesForCache(provider, toParse, priorFiles, ocIdx, func(item projectFileResult) {
 		mergeProjectAggregate(aggregate, item.Aggregate)
 		projectFiles[item.Info.RelPath] = item.Cache
 	})
@@ -707,13 +736,15 @@ func (cb *CacheBuilder) RebuildIfChanged() error {
 	cache, err := LoadCacheFile(cb.CachePath)
 	if err != nil {
 		Info("缓存不存在，开始构建完整缓存")
-		return cb.BuildFullCache()
+		_, err = cb.buildFullCache(cache)
+		return err
 	}
 
 	Info("检查缓存是否需要重建", "cache_time", cache.LastUpdate.Format("2006-01-02 15:04:05"))
 	if cache.Provider != string(resolveProvider(cb.Provider, cb.DataDir)) {
 		Info("缓存 provider 已变更，重新构建缓存", "cache_provider", cache.Provider, "provider", cb.Provider)
-		return cb.BuildFullCache()
+		_, err = cb.buildFullCache(cache)
+		return err
 	}
 
 	lastDataMod, err := cb.GetLastDataModified()
@@ -727,7 +758,8 @@ func (cb *CacheBuilder) RebuildIfChanged() error {
 	}
 
 	Info("数据已更新，重新构建缓存")
-	return cb.BuildFullCache()
+	_, err = cb.buildFullCache(cache)
+	return err
 }
 
 // NeedsRebuild 检查是否需要重建缓存

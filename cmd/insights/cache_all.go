@@ -125,7 +125,7 @@ func mergeDailyRuntime(dst, src map[string]ProjectFileAggregate) {
 	for date, snapshot := range src {
 		if existing, ok := dst[date]; ok {
 			mergedAgg := projectFileAggregateToAggregate(existing)
-			mergeProjectAggregate(mergedAgg, projectFileAggregateToAggregate(snapshot))
+			restoreProjectFileAggregate(snapshot, mergedAgg)
 			dst[date] = aggregateToProjectFileAggregate(mergedAgg)
 		} else {
 			dst[date] = snapshot

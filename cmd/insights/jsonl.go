@@ -41,12 +41,21 @@ func newJSONLScannerWithLimit(r io.Reader, maxLineBytes int) *jsonlScanner {
 	}
 }
 
+// 单条大输出不应占用缓冲区直到整个会话结束。
+func (s *jsonlScanner) resetLine() {
+	if cap(s.line) > 1<<20 {
+		s.line = nil
+	} else {
+		s.line = s.line[:0]
+	}
+}
+
 func (s *jsonlScanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
 
-	s.line = s.line[:0]
+	s.resetLine()
 	overLimit := false
 	for {
 		fragment, err := s.reader.ReadSlice('\n')
@@ -56,7 +65,7 @@ func (s *jsonlScanner) Scan() bool {
 		if !overLimit {
 			if len(fragment) > s.maxLineBytes-len(s.line) {
 				overLimit = true
-				s.line = s.line[:0]
+				s.resetLine()
 			} else {
 				s.line = append(s.line, fragment...)
 			}
@@ -66,7 +75,7 @@ func (s *jsonlScanner) Scan() bool {
 		case err == nil:
 			if overLimit {
 				overLimit = false
-				s.line = s.line[:0]
+				s.resetLine()
 				continue
 			}
 			s.finishLine()
