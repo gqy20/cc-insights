@@ -385,6 +385,17 @@ func prepareCLIDataWithCacheRefresh(refreshStale bool) (*CacheFile, error) {
 
 func loadReusableCacheSnapshot() (*CacheFile, error) {
 	cachePath := cachePathForConfig(cfg)
+	if indexedCache(cachePath) {
+		cache, err := loadCacheHeader(cachePath)
+		if err != nil {
+			return nil, err
+		}
+		builder := CacheBuilder{Provider: cfg.Provider, DataDir: cfg.DataDir, CachePath: cachePath}
+		if builder.needsRebuild(cache) {
+			return nil, fmt.Errorf("分块缓存已过期")
+		}
+		return cache, nil
+	}
 	if err := waitCacheBuildLockReleased(cachePath); err != nil {
 		return nil, err
 	}
@@ -395,7 +406,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 		return nil, fmt.Errorf("数据已更新于 %s，快照过期", lastDataMod.Format("2006-01-02 15:04:05"))
 	}
 	cache, err := LoadCacheFile(diagnostics)
-	if err != nil {
+	if err != nil || cache.DailyRuntime == nil {
 		cache, err = LoadCacheFile(cachePath)
 	}
 	if err != nil {

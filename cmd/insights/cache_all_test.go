@@ -13,7 +13,12 @@ func TestMergeCacheFilesSumsProviders(t *testing.T) {
 	dataA := createTestDataDir(t, dirA)
 	cacheA := &CacheFile{}
 	builderA := &CacheBuilder{CachePath: filepath.Join(dirA, "c.db"), DataDir: dataA}
-	aggA, _, _, _, err := builderA.buildProjectAggregateIncremental(dataA, nil)
+	wA, err := beginBlocks(builderA.CachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wA.close()
+	aggA, _, _, err := builderA.buildProjectAggregateIncremental(dataA, nil, wA)
 	if err != nil {
 		t.Fatalf("build A: %v", err)
 	}
@@ -23,7 +28,12 @@ func TestMergeCacheFilesSumsProviders(t *testing.T) {
 	dirB := t.TempDir()
 	writePiFixture(t, dirB)
 	builderB := &CacheBuilder{CachePath: filepath.Join(dirB, "c.db"), DataDir: dirB, Provider: ProviderPi}
-	aggB, _, _, _, err := builderB.buildProjectAggregateIncremental(dirB, nil)
+	wB, err := beginBlocks(builderB.CachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wB.close()
+	aggB, _, _, err := builderB.buildProjectAggregateIncremental(dirB, nil, wB)
 	if err != nil {
 		t.Fatalf("build B: %v", err)
 	}

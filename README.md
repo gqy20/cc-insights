@@ -46,7 +46,15 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 
 用 `cc-insights cmd --provider codex -p 30d` 查看重复失败，或用 `cc-insights rec --provider codex -p 30d --id command.repeated_failure` 查看最频繁的一组。所选时间内，同一项目、会话、智能体和模型下，命令文本去除首尾空白后相同且确认失败至少 3 次就会列出。允许中间有成功或其他操作，首末失败间隔包含等待时间。复合命令按整条统计。新增字段 `repeated_failures` 只显示命令名和短指纹，不展示参数。
 
-用 `cc-insights err --provider codex -p 30d` 查看 `by_nature`，用 `cc-insights why --provider codex -p 30d --nature invalid_glob` 筛选已保留的样例。网页「失败原因」支持切换到「按性质查看」。缓存升级至 4.37，首次查询会重建。
+用 `cc-insights err --provider codex -p 30d` 查看 `by_nature`，用 `cc-insights why --provider codex -p 30d --nature invalid_glob` 筛选已保留的样例。网页「失败原因」支持切换到「按性质查看」。缓存 4.38 使用 SQLite 分块存储。
+
+### 缓存升级与恢复
+
+每个渠道的 `cache.db` 独立保存文件、日期、项目和会话统计。首次刷新会在临时文件中转换兼容的 4.37 Gob 缓存，提交成功后替换旧文件。迁移时需预留新旧两份缓存的磁盘空间。原始会话文件不会被改写。请避免新旧版程序同时写入同一目录。
+
+常规时间查询读取摘要和所选日期的统计，按项目或会话筛选趋势时再读取匹配的分块。会话总数由索引跨日去重。增量刷新只重新解析变化或损坏的文件，重新聚合并发布日级统计。读取时发现日级数据块缺失或校验失败会尝试从文件统计恢复。SQLite 数据库本身损坏时，关闭正在使用该缓存的进程，备份对应渠道缓存目录后再移走该目录，下次查询会从原始日志重建。
+
+Windows 默认按启动时可用物理内存的三分之一设置 Go 内存软目标，范围为 256 MiB 到 2 GiB。显式 `GOMEMLIMIT` 优先。每次构建按当时可用内存和 `GOMAXPROCS` 选择 1 到 4 个解析线程，无法读取可用内存时最多 2 个。软目标不限制进程峰值。
 
 每次确认失败按错误信号推断一个性质。标签为 `shell_syntax`、`invalid_glob`、`invalid_argument`、`missing_dependency`、`environment`、`network`、`timeout`、`rate_limit`、`access`、`not_found`、`test_failure`、`lint_failure`、`expected_status` 和 `other`。状态轮询等可能属于预期行为，原始失败率仍保留。疑似失败不参与分类，重复失败在 `cmd` 中独立统计。长文本只检查首尾各 4 KiB，样例数量有上限，筛选结果可能少于汇总数。
 

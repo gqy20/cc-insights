@@ -39,10 +39,15 @@ import (
 // 4.35 命令链未归因计数、独立 rg 无匹配及 DSH 嵌套调用。
 // 4.36 保留命令失败指纹与时间，支持跨日重复失败检测。
 // 4.37 确认失败按性质分组，保留原始分类和原因。
-const CacheVersion = "4.37"
+// 4.38 SQLite 分块，沿用 4.37 文件级统计口径。
+const CacheVersion = "4.38"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
+	fileIndex     map[string][2]int64
+	sources       []*CacheFile
+	storePath     string
+	sessionKeys   map[string][]string
 	Version       string           // 缓存格式版本
 	Provider      string           `json:"provider,omitempty"`
 	DataDir       string           `json:"data_dir,omitempty"` // 构建时的数据目录：换目录后缓存失效
@@ -270,6 +275,9 @@ func (cf *CacheFile) SaveDiagnostics(path string) error {
 
 // LoadCacheFile 从文件加载缓存
 func LoadCacheFile(path string) (*CacheFile, error) {
+	if indexedCache(path) {
+		return loadBlocks(path, blockQuery{all: true, files: true})
+	}
 	// 检查文件是否存在
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil, fmt.Errorf("缓存文件不存在: %s", path)
@@ -390,6 +398,9 @@ func (cf *CacheFile) QueryByTimeRange(start, end time.Time) *CacheFile {
 				for project, runtimeSnapshot := range projects {
 					result.DailyProjectRuntime[date][project] = runtimeSnapshot
 				}
+			}
+			for _, id := range cf.sessionKeys[date] {
+				uniqueSessionIDs[id] = true
 			}
 			if sessions, ok := cf.DailySessionRuntime[date]; ok {
 				if result.DailySessionRuntime[date] == nil {

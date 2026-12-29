@@ -16,7 +16,7 @@ func loadMergedAllProvidersCache() (*CacheFile, error) {
 	if cfg.DataDirExplicit {
 		return nil, fmt.Errorf("--provider all 不支持自定义 --data（各渠道使用各自默认数据目录）")
 	}
-	var merged *CacheFile
+	merged := &CacheFile{}
 	included := make([]string, 0, len(allMergeProviderList))
 	for _, provider := range allMergeProviderList {
 		sub := cfg
@@ -31,10 +31,10 @@ func loadMergedAllProvidersCache() (*CacheFile, error) {
 		if cache == nil || len(cache.DailyStats) == 0 {
 			continue
 		}
-		merged = mergeCacheFiles(merged, cache)
+		merged.sources = append(merged.sources, cache)
 		included = append(included, string(provider))
 	}
-	if merged == nil {
+	if len(merged.sources) == 0 {
 		return nil, fmt.Errorf("未发现任何可用数据源（claude/codex/opencode/pi/zcode/qoder/dsh）")
 	}
 	merged.Provider = string(ProviderAll)
@@ -85,6 +85,14 @@ func mergeCacheFiles(dst, src *CacheFile) *CacheFile {
 	mergeDailyRuntime(dst.DailyRuntime, src.DailyRuntime)
 	mergeDailyProjectRuntime(dst.DailyProjectRuntime, src.DailyProjectRuntime)
 	mergeDailySessionRuntime(dst.DailySessionRuntime, src.DailySessionRuntime)
+	if len(src.sessionKeys) > 0 {
+		if dst.sessionKeys == nil {
+			dst.sessionKeys = map[string][]string{}
+		}
+		for day, ids := range src.sessionKeys {
+			dst.sessionKeys[day] = append(dst.sessionKeys[day], ids...)
+		}
+	}
 	// 会话标题是时间不变量：合并各方标题（按 sessionID 去重），供 QueryByTimeRange
 	// 重建会话列表后回填（合并缓存无 ProjectFiles，标题只能经此传递）。
 	mergeCacheSessionTitles(dst, src.SessionAnalysis)

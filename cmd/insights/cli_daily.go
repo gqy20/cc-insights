@@ -103,6 +103,9 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 			sub.DataDirExplicit = false
 		}
 		cache, err := refreshCacheForConfig(sub, false)
+		if err == nil {
+			cache, err = cache.materialize(blockQuery{projects: true})
+		}
 		if err != nil {
 			Warn("daily digest 跳过 provider", "provider", string(provider), "error", err.Error())
 			continue

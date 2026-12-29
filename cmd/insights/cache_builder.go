@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -40,7 +41,7 @@ func sameDataDir(a, b string) bool {
 
 // BuildFullCache 构建完整缓存
 func (cb *CacheBuilder) BuildFullCache() error {
-	previous, _ := LoadCacheFile(cb.CachePath)
+	previous, _ := loadCacheHeader(cb.CachePath)
 	_, err := cb.buildFullCache(previous)
 	return err
 }
@@ -68,16 +69,20 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		return nil, fmt.Errorf("加载 Bash 规则失败: %w", err)
 	}
 
-	if previous != nil && (previous.Version != CacheVersion || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
+	if previous != nil && ((previous.Version != CacheVersion && previous.Version != "4.37") || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
 		previous = nil
 	}
 
-	var priorFiles map[string]*ProjectFileCache
+	writer, err := beginBlocks(cb.CachePath)
+	if err != nil {
+		return nil, err
+	}
+	defer writer.close()
 	var priorMessages int
 	if previous != nil {
-		priorFiles, priorMessages = previous.ProjectFiles, previous.TotalMessages
+		priorMessages = previous.TotalMessages
 	}
-	aggregate, projectFiles, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, priorFiles)
+	aggregate, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, previous, writer)
 	if err != nil {
 		return nil, fmt.Errorf("解析项目数据失败: %w", err)
 	}
@@ -136,7 +141,6 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		FileAnalysis:        aggregate.FileAnalysis,
 		TaskPlanAnalysis:    aggregate.TaskPlanAnalysis,
 		ToolPerformance:     aggregate.ToolPerformance,
-		ProjectFiles:        projectFiles,
 		DailyRuntime:        make(map[string]ProjectFileAggregate, len(aggregate.DailyRuntime)),
 		DailyProjectRuntime: make(map[string]map[string]ProjectFileAggregate, len(aggregate.DailyProjectRuntime)),
 		DailySessionRuntime: make(map[string]map[string]ProjectFileAggregate, len(aggregate.DailySessionRuntime)),
@@ -236,24 +240,18 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		cache.BuildStats.BuildDurationMs = time.Since(buildStartedAt).Milliseconds()
 	}
 	phaseStart = logCachePhase("summarize", phaseStart)
-	// 大缓存编码需要连续的 gob 缓冲区，先回收已转换的运行时聚合。
-	var mem runtime.MemStats
-	runtime.ReadMemStats(&mem)
-	if mem.HeapAlloc >= 64<<20 {
-		runtime.GC()
-	}
-	// 4. 保存缓存
-	if err := cache.Save(cb.CachePath); err != nil {
+	if err := writer.publish(cache); err != nil {
 		return nil, fmt.Errorf("保存缓存失败: %w", err)
 	}
-	phaseStart = logCachePhase("save", phaseStart)
-	if err := cache.SaveDiagnostics(diagnosticsCachePath(cb.CachePath)); err != nil {
-		Warn("保存诊断缓存失败", "error", err.Error())
+	logCachePhase("save", phaseStart)
+	summary := cacheSummary(cache)
+	if err := summary.SaveDiagnostics(diagnosticsCachePath(cb.CachePath)); err != nil {
+		Warn("保存诊断摘要失败", "error", err.Error())
 	}
-
-	logCachePhase("diagnostics", phaseStart)
+	summary.storePath = cb.CachePath
+	summary.fileIndex = writer.index.Files
 	Info("缓存构建完成", "messages", cache.TotalMessages, "sessions", cache.TotalSessions)
-	return cache, nil
+	return &summary, nil
 }
 
 func diagnosticsCachePath(cachePath string) string {
@@ -284,7 +282,7 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 	var before os.FileInfo
 	if !force {
 		before, _ = os.Stat(cachePath)
-		cache, _ = LoadCacheFile(cachePath)
+		cache, _ = loadCacheHeader(cachePath)
 		if !builder.needsRebuild(cache) {
 			Info("使用现有缓存", "cache_path", cachePath)
 			return cache, nil
@@ -299,9 +297,9 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 
 	// 等锁期间别的进程可能已原子替换缓存。只有同一份文件可复用。
 	after, _ := os.Stat(cachePath)
-	if cache == nil || before == nil || after == nil || !os.SameFile(before, after) ||
+	if cache == nil || cache.storePath != "" || before == nil || after == nil || !os.SameFile(before, after) ||
 		before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
-		cache, _ = LoadCacheFile(cachePath)
+		cache, _ = loadCacheHeader(cachePath)
 	}
 	if force || builder.needsRebuild(cache) {
 		logCachePhase("load_and_lock", loadStarted)
@@ -322,6 +320,7 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 }
 
 type cacheBuildLock struct {
+	done chan struct{}
 	path string
 	file *os.File
 }
@@ -333,7 +332,21 @@ func acquireCacheBuildLock(cachePath string) (*cacheBuildLock, error) {
 		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0644)
 		if err == nil {
 			_, _ = fmt.Fprintf(file, "pid=%d\nstarted=%s\n", os.Getpid(), time.Now().Format(time.RFC3339))
-			return &cacheBuildLock{path: lockPath, file: file}, nil
+			l := &cacheBuildLock{path: lockPath, file: file, done: make(chan struct{})}
+			// 超过十分钟的冷构建也要保持锁有效。
+			go func() {
+				ticker := time.NewTicker(time.Minute)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-l.done:
+						return
+					case now := <-ticker.C:
+						_ = os.Chtimes(lockPath, now, now)
+					}
+				}
+			}()
+			return l, nil
 		}
 		if !os.IsExist(err) {
 			return nil, fmt.Errorf("创建缓存锁失败: %w", err)
@@ -378,6 +391,9 @@ func (l *cacheBuildLock) release() {
 	if l == nil {
 		return
 	}
+	if l.done != nil {
+		close(l.done)
+	}
 	if l.file != nil {
 		_ = l.file.Close()
 	}
@@ -395,24 +411,47 @@ func splitRuntimeMCPToolName(tool string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
-func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, priorFiles map[string]*ProjectFileCache) (*ProjectAggregate, map[string]*ProjectFileCache, int, int, error) {
+func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previous *CacheFile, writer *blockWriter) (*ProjectAggregate, int, int, error) {
 	provider := resolveProvider(cb.Provider, dataDir)
 	files, err := listLogFileInfos(provider, dataDir)
 	if err != nil {
-		return nil, nil, 0, 0, err
+		return nil, 0, 0, err
 	}
 
 	aggregate := newProjectAggregate()
-	projectFiles := make(map[string]*ProjectFileCache, len(files))
+	priorFiles := make(map[string]*ProjectFileCache)
 	var toParse []projectFileInfo
 	reused := 0
 
 	for _, info := range files {
-		if cached := priorFiles[info.RelPath]; cached != nil && cached.Size == info.Size && cached.ModTimeUnix == info.ModTime {
+		var cached *ProjectFileCache
+		if previous != nil {
+			if previous.storePath != "" {
+				var block ProjectFileCache
+				readErr := readBlock(writer.tx, "file", "", info.RelPath, &block)
+				if readErr != nil && !errors.Is(readErr, errCacheBlock) {
+					return nil, 0, 0, readErr
+				}
+				if readErr == nil && block.Path == info.RelPath {
+					cached = &block
+				}
+			} else {
+				cached = previous.ProjectFiles[info.RelPath]
+			}
+		}
+		if cached != nil && cached.Size == info.Size && cached.ModTimeUnix == info.ModTime {
 			restoreProjectFileAggregate(cached.Aggregate, aggregate)
-			projectFiles[info.RelPath] = cached
+			if previous.storePath != "" {
+				cached = nil
+			}
+			if err := writer.file(info, cached); err != nil {
+				return nil, 0, 0, err
+			}
 			reused++
 			continue
+		}
+		if cached != nil && cached.TailState != nil && info.Size > cached.Size {
+			priorFiles[info.RelPath] = cached
 		}
 		toParse = append(toParse, info)
 	}
@@ -425,8 +464,13 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, priorFi
 	}
 	parseProjectFilesForCache(provider, toParse, priorFiles, ocIdx, func(item projectFileResult) {
 		mergeProjectAggregate(aggregate, item.Aggregate)
-		projectFiles[item.Info.RelPath] = item.Cache
+		if err == nil {
+			err = writer.file(item.Info, item.Cache)
+		}
 	})
+	if err != nil {
+		return nil, 0, 0, err
+	}
 	if provider == ProviderClaude || provider == ProviderQoder {
 		recordInstalledSkillsLocked(aggregate, dataDir)
 	}
@@ -458,7 +502,7 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, priorFi
 
 	aggregate.finalize()
 
-	return aggregate, projectFiles, reused, len(toParse), nil
+	return aggregate, reused, len(toParse), nil
 }
 
 func listProjectJSONLFileInfos(dataDir string) ([]projectFileInfo, error) {
@@ -588,7 +632,7 @@ func logRootDirs(provider Provider, dataDir string) []string {
 
 func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cached map[string]*ProjectFileCache, ocIdx *openCodeIndex, consume func(projectFileResult)) {
 	// files 已按路径排序。每个槽位只允许一个在途文件，按原顺序合并后再复用。
-	workers := min(len(files), runtime.GOMAXPROCS(0), 4)
+	workers := min(len(files), runtime.GOMAXPROCS(0), cacheWorkerLimit(availableMemory()))
 	results := make([]chan projectFileResult, workers)
 	for i := range workers {
 		results[i] = make(chan projectFileResult)
@@ -733,38 +777,17 @@ func parseCodexSessionFileAggregateFull(filePath string, tf TimeFilter, agg *Pro
 
 // RebuildIfChanged 在数据变化时重建缓存。
 func (cb *CacheBuilder) RebuildIfChanged() error {
-	cache, err := LoadCacheFile(cb.CachePath)
-	if err != nil {
-		Info("缓存不存在，开始构建完整缓存")
-		_, err = cb.buildFullCache(cache)
-		return err
-	}
-
-	Info("检查缓存是否需要重建", "cache_time", cache.LastUpdate.Format("2006-01-02 15:04:05"))
-	if cache.Provider != string(resolveProvider(cb.Provider, cb.DataDir)) {
-		Info("缓存 provider 已变更，重新构建缓存", "cache_provider", cache.Provider, "provider", cb.Provider)
-		_, err = cb.buildFullCache(cache)
-		return err
-	}
-
-	lastDataMod, err := cb.GetLastDataModified()
-	if err != nil {
-		return fmt.Errorf("获取数据修改时间失败: %w", err)
-	}
-
-	if !lastDataMod.After(cache.LastUpdate) {
-		Info("缓存已是最新，无需更新")
+	cache, _ := loadCacheHeader(cb.CachePath)
+	if !cb.needsRebuild(cache) {
 		return nil
 	}
-
-	Info("数据已更新，重新构建缓存")
-	_, err = cb.buildFullCache(cache)
+	_, err := cb.buildFullCache(cache)
 	return err
 }
 
 // NeedsRebuild 检查是否需要重建缓存
 func (cb *CacheBuilder) NeedsRebuild() bool {
-	cache, _ := LoadCacheFile(cb.CachePath)
+	cache, _ := loadCacheHeader(cb.CachePath)
 	return cb.needsRebuild(cache)
 }
 
@@ -786,6 +809,18 @@ func (cb *CacheBuilder) needsRebuild(cache *CacheFile) bool {
 		return true
 	}
 
+	// 仅比较最新时间会漏掉删除、回填旧日志以及等时替换。
+	if cache.storePath != "" {
+		files, err := listLogFileInfos(resolveProvider(cb.Provider, cb.DataDir), cb.DataDir)
+		if err != nil || len(files) != len(cache.fileIndex) {
+			return true
+		}
+		for _, f := range files {
+			if stamp, ok := cache.fileIndex[f.RelPath]; !ok || stamp != [2]int64{f.Size, f.ModTime} {
+				return true
+			}
+		}
+	}
 	// 获取数据最后修改时间
 	lastDataMod, err := cb.GetLastDataModified()
 	if err != nil {

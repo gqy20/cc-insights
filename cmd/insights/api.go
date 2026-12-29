@@ -184,6 +184,10 @@ func buildDataFromCache(cache *CacheFile, tf TimeFilter, preset string) (*Dashbo
 
 	// 从缓存查询时间范围数据
 	queryStartedAt := time.Now()
+	cache, err := cache.materialize(blockQuery{window: TimeRange{Start: start, End: end}})
+	if err != nil {
+		return nil, err
+	}
 	cached := cache.QueryByTimeRange(start, end)
 	if cached.Provider == "" {
 		cached.Provider = cache.Provider
@@ -666,6 +670,12 @@ func loadDashboardDataWithFilter(filter AnalysisFilter, load dashboardDataLoader
 		if err != nil {
 			return nil, "cache", err
 		}
+		if filter.Session != "" || filter.Project != "" {
+			cache, err = cache.materialize(blockQuery{window: rangeForBlocks(filter.TimeFilter), project: filter.Project, session: filter.Session})
+			if err != nil {
+				return nil, "cache", err
+			}
+		}
 		data, source, err := buildDashboardDataWithCache(cache, filter.TimeFilter, filter.Preset)
 		if err != nil {
 			return nil, source, err
@@ -740,7 +750,7 @@ func providerCacheForConfig(config Config, force bool) (*CacheFile, error) {
 // loadStaleProviderCache 加载结构仍匹配的磁盘缓存；不检查数据新鲜度，
 // 供 provider cache 后台刷新前的 stale-while-revalidate 使用。
 func loadStaleProviderCache(config Config, provider Provider) (*CacheFile, bool) {
-	cache, err := LoadCacheFile(cachePathForConfig(config))
+	cache, err := loadCacheHeader(cachePathForConfig(config))
 	if err != nil {
 		return nil, false
 	}

@@ -25,6 +25,10 @@ func buildRecommendationDashboardDataWithCache(cache *CacheFile, tf TimeFilter, 
 		end = *tf.End
 	}
 	queryStartedAt := time.Now()
+	cache, err := cache.materialize(blockQuery{window: TimeRange{Start: start, End: end}})
+	if err != nil {
+		return nil, "cache", err
+	}
 	cached := cache.QueryByTimeRange(start, end)
 	if cached.Provider == "" {
 		cached.Provider = cache.Provider
