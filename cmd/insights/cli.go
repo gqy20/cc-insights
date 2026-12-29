@@ -35,6 +35,9 @@ type cliOptions struct {
 	Prompts  bool
 	Export   string // --export：配合 --prompts 导出人类消息 JSONL
 
+	PromptStats, PromptDetails, PromptContext, InferredOnly bool
+	PromptKind, TopicRules, PromptTopic                     string
+
 	Daily   bool          // sum --daily：每日×渠道消耗 JSONL 导出
 	Device  string        // --device：导出设备名（默认 hostname）
 	Rewrite bool          // --rewrite：daily 全量快照重写（默认按键合并，旧行保留）
@@ -289,6 +292,11 @@ func parseCLIOptions(cmd *Command, args []string) (cliOptions, error) {
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.Usage = func() { printCommandHelp(cmd, fs, os.Stdout) }
 	fs.SetOutput(os.Stdout)
+	if cmd.Name == "rec" {
+		// 参数诊断由 main 写 stderr，机器输出不能混入 usage。
+		fs.SetOutput(io.Discard)
+		fs.Usage = func() {}
+	}
 	registerConfigFlags(fs, &opts.Config)
 
 	if cmd.Flags != nil {
@@ -297,9 +305,26 @@ func parseCLIOptions(cmd *Command, args []string) (cliOptions, error) {
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			if cmd.Name == "rec" {
+				printCommandHelp(cmd, fs, os.Stdout)
+			}
 			return opts, errHelp
 		}
 		return opts, err
+	}
+	if (cmd.Name == "rec" && opts.Prompts) || cmd.Name == "ses" || cmd.Name == "why" {
+		if cmd.Name == "rec" && fs.NArg() != 0 {
+			return opts, fmt.Errorf("提示词命令不接受位置参数")
+		}
+		var err error
+		fs.Visit(func(f *flag.Flag) {
+			if (f.Name == "session" || f.Name == "project") && strings.TrimSpace(f.Value.String()) == "" {
+				err = fmt.Errorf("--%s 不能为空", f.Name)
+			}
+		})
+		if err != nil {
+			return opts, err
+		}
 	}
 	normalizeParsedConfig(&opts.Config, fs)
 

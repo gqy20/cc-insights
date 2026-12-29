@@ -52,7 +52,10 @@ func TestHumanCollectorFiltersAndLabels(t *testing.T) {
 func TestCollectDSHHumanMessages(t *testing.T) {
 	dataDir := t.TempDir()
 	writeDSHFixture(t, dataDir)
-	msgs := collectDSHHumanMessages(dataDir, TimeFilter{})
+	msgs, err := collectDSHHumanMessages(dataDir, TimeFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(msgs) != 2 {
 		t.Fatalf("got %d human messages, want 2 (user + user-approval): %+v", len(msgs), msgs)
 	}

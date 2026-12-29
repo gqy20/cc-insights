@@ -65,12 +65,13 @@ var humanApprovalRe = regexp.MustCompile(`^(?:(?:好的?|可以|行|ok|okay|yes|
 var humanContinueRe = regexp.MustCompile(`^(继续|接着|go on|next)[。\s]*$`)
 
 type humanCollector struct {
-	provider string
-	subagent bool
-	tf       TimeFilter
-	home     string
-	seen     map[string]bool
-	msgs     []humanMessage
+	incomplete bool
+	provider   string
+	subagent   bool
+	tf         TimeFilter
+	home       string
+	seen       map[string]bool
+	msgs       []humanMessage
 
 	project, session string
 	count            int // 当前会话已收集的人类消息数
@@ -97,7 +98,11 @@ func (c *humanCollector) assistant(text string) {
 }
 
 func (c *humanCollector) user(ts time.Time, text string) {
-	if ts.IsZero() || !c.tf.Contains(ts) {
+	if ts.IsZero() {
+		c.incomplete = true
+		return
+	}
+	if !c.tf.Contains(ts) {
 		return
 	}
 	text, human := cleanHumanText(text)
@@ -109,7 +114,7 @@ func (c *humanCollector) user(ts time.Time, text string) {
 	text, origin, human, filterErr = applyPromptFilters(text)
 	if filterErr != nil {
 		Warn("提示词过滤规则应用失败，本次不启用自定义规则", "error", filterErr.Error())
-		filterErr = nil
+		c.incomplete = true
 	}
 	if !human {
 		return
@@ -213,42 +218,48 @@ func matchesPromptRule(text, ruleName string) bool {
 	return false
 }
 
-// collectSessionFiles 并发遍历会话文件，每个文件一个独立 collector，返回未排序的全部消息。
-func collectSessionFiles(files []projectFileInfo, scan func(path string, c *humanCollector)) []humanMessage {
-	workers := runtime.NumCPU()
-	if len(files) < workers {
-		workers = len(files)
+// 按文件顺序归并，避免并发完成顺序改变同秒重复消息的保留项。
+func collectSessionFiles(files []projectFileInfo, err error, scan func(path string, c *humanCollector)) ([]humanMessage, error) {
+	if len(files) == 0 && err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return nil, os.ErrNotExist
 	}
 	type result struct {
-		info projectFileInfo
-		msgs []humanMessage
+		msgs       []humanMessage
+		incomplete bool
 	}
-	jobs := make(chan projectFileInfo)
-	results := make(chan result, len(files))
+	results := make([]result, len(files))
+	jobs := make(chan int)
 	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
+	for range min(runtime.GOMAXPROCS(0), 4, len(files)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for info := range jobs {
+			for i := range jobs {
 				c := newHumanCollector("", TimeFilter{})
-				scan(info.AbsPath, c)
-				results <- result{info, c.msgs}
+				scan(files[i].AbsPath, c)
+				results[i] = result{c.msgs, c.incomplete}
 			}
 		}()
 	}
-	for _, info := range files {
-		jobs <- info
+	for i := range files {
+		jobs <- i
 	}
 	close(jobs)
 	wg.Wait()
-	close(results)
 	var msgs []humanMessage
-	for r := range results {
+	for _, r := range results {
+		if r.incomplete {
+			err = errPromptScan
+		}
 		msgs = append(msgs, r.msgs...)
 	}
-	return msgs
+	return msgs, err
 }
+
+var errPromptScan = fmt.Errorf("提示词采集不完整")
 
 type textPart struct {
 	Type string
@@ -284,26 +295,29 @@ func filterHumanFiles(files []projectFileInfo, tf TimeFilter) []projectFileInfo 
 	return out
 }
 
-func collectClaudeHumanMessages(dataDir string, tf TimeFilter, provider Provider) []humanMessage {
-	files, err := listLogFileInfos(provider, dataDir)
-	if err != nil {
-		return nil
-	}
+func collectClaudeHumanMessages(dataDir string, tf TimeFilter, provider Provider) ([]humanMessage, error) {
+	files, err := scanLogFileInfos(provider, dataDir)
 	files = filterHumanFiles(files, tf)
-	return collectSessionFiles(files, func(path string, c *humanCollector) {
+	return collectSessionFiles(files, err, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(provider), tf
 		f, err := os.Open(path)
 		if err != nil {
+			c.incomplete = true
 			return
 		}
 		defer f.Close()
 		scanner := newJSONLScanner(f)
+		defer c.checkScan(scanner)
 		for scanner.Scan() {
-			var record ProjectRecord
-			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+			if len(scanner.Bytes()) == 0 {
 				continue
 			}
-			if c.session == "" {
+			var record ProjectRecord
+			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+				c.incomplete = true
+				continue
+			}
+			if c.session == "" || (record.SessionID != "" && record.SessionID != c.session && !record.IsSidechain) {
 				c.startSession(record.Cwd, record.SessionID)
 			}
 			if record.IsSidechain {
@@ -369,51 +383,60 @@ func agentCreatedThreads(dataDir string) map[string]bool {
 	return out
 }
 
-func collectCodexHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
-	files, err := listLogFileInfos(ProviderCodex, dataDir)
-	if err != nil {
-		return nil
-	}
+func collectCodexHumanMessages(dataDir string, tf TimeFilter) ([]humanMessage, error) {
+	files, err := scanLogFileInfos(ProviderCodex, dataDir)
 	files = filterHumanFiles(files, tf)
 	agentThreads := agentCreatedThreads(dataDir)
-	return collectSessionFiles(files, func(path string, c *humanCollector) {
+	return collectSessionFiles(files, err, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderCodex), tf
-		c.startSession("", filepath.Base(path))
+		c.startSession("", path) // 与 parseCodexSessionFileAggregateFull 的无 ID 回退保持一致
 		rc, err := openCodexRollout(path)
 		if err != nil {
+			c.incomplete = true
 			return
 		}
 		defer rc.Close()
 		scanner := newJSONLScanner(rc)
+		defer c.checkScan(scanner)
 		for scanner.Scan() {
+			if len(scanner.Bytes()) == 0 {
+				continue
+			}
 			var record struct {
 				Timestamp string          `json:"timestamp"`
 				Type      string          `json:"type"`
 				Payload   json.RawMessage `json:"payload"`
 			}
 			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+				c.incomplete = true
 				continue
 			}
 			if record.Type == "session_meta" {
-				var meta struct {
-					ID             string `json:"id"`
-					Cwd            string `json:"cwd"`
-					ForkedFromID   string `json:"forked_from_id"`
-					AttachedThread bool   `json:"attached_thread"`
+				var meta codexSessionMeta
+				if json.Unmarshal(record.Payload, &meta) != nil {
+					c.incomplete = true
+					continue
 				}
-				if json.Unmarshal(record.Payload, &meta) == nil {
-					c.project, c.session = meta.Cwd, meta.ID
-					// fork 出来的线程与附着在应用线程上的 rollout 都是派生会话，
-					// 与模型自建线程（agent_created_thread）一并标记为子智能体来源。
-					c.setSubagent(agentThreads[meta.ID] || meta.ForkedFromID != "" || meta.AttachedThread)
+				id := meta.sessionKey(c.session)
+				if id != c.session {
+					c.startSession(meta.Cwd, id)
+					c.setSubagent(false)
 				}
+				if meta.Cwd != "" {
+					c.project = meta.Cwd
+				}
+				c.setSubagent(c.subagent || meta.subagent(id, agentThreads))
 				continue
 			}
 			if record.Type != "response_item" {
 				continue
 			}
 			var item codexExportItem
-			if json.Unmarshal(record.Payload, &item) != nil || item.Type != "message" {
+			if json.Unmarshal(record.Payload, &item) != nil {
+				c.incomplete = true
+				continue
+			}
+			if item.Type != "message" {
 				continue
 			}
 			ts, _ := parseProjectRecordTimestamp(record.Timestamp)
@@ -453,18 +476,16 @@ func (r readCloserFunc) Close() error {
 	r.close()
 	return nil
 }
-func collectPiHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
-	files, err := listLogFileInfos(ProviderPi, dataDir)
-	if err != nil {
-		return nil
-	}
+func collectPiHumanMessages(dataDir string, tf TimeFilter) ([]humanMessage, error) {
+	files, err := scanLogFileInfos(ProviderPi, dataDir)
 	files = filterHumanFiles(files, tf)
-	return collectSessionFiles(files, func(path string, c *humanCollector) {
+	return collectSessionFiles(files, err, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderPi), tf
 		c.startSession("", filepath.Base(path))
-		forEachJSONLLine(path, func(line []byte) {
+		c.forEachJSONLLine(path, func(line []byte) {
 			var record piRecord
 			if json.Unmarshal(line, &record) != nil {
+				c.incomplete = true
 				return
 			}
 			if record.Type == "session" {
@@ -485,33 +506,37 @@ func collectPiHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	})
 }
 
-func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
-	files, err := listLogFileInfos(ProviderDsh, dataDir)
-	if err != nil {
-		return nil
-	}
+func collectDSHHumanMessages(dataDir string, tf TimeFilter) ([]humanMessage, error) {
+	files, err := scanLogFileInfos(ProviderDsh, dataDir)
 	files = filterHumanFiles(files, tf)
-	return collectSessionFiles(files, func(path string, c *humanCollector) {
+	return collectSessionFiles(files, err, func(path string, c *humanCollector) {
 		c.provider, c.tf = string(ProviderDsh), tf
 		c.startSession("", filepath.Base(filepath.Dir(path)))
 		c.setSubagent(false)
 		f, err := os.Open(path)
 		if err != nil {
+			c.incomplete = true
 			return
 		}
 		defer f.Close()
 		dec, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1))
 		if err != nil {
+			c.incomplete = true
 			return
 		}
 		defer dec.Close()
 		scanner := newJSONLScanner(dec.IOReadCloser())
+		defer c.checkScan(scanner)
 		for scanner.Scan() {
-			var record dshRecord
-			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+			if len(scanner.Bytes()) == 0 {
 				continue
 			}
-			if record.Type == "session" {
+			var record dshRecord
+			if json.Unmarshal(scanner.Bytes(), &record) != nil {
+				c.incomplete = true
+				continue
+			}
+			if record.Type == "session" || record.Type == "session/subagent" {
 				var head dshSessionHead
 				if json.Unmarshal(scanner.Bytes(), &head) == nil {
 					c.project, c.session = head.Cwd, head.ID
@@ -528,7 +553,11 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 				}
 			case "user/message":
 				var msg dshUserMessage
-				if json.Unmarshal(record.Data, &msg) == nil && (msg.Source.Kind == "user" || msg.Source.Kind == "user-approval") {
+				if json.Unmarshal(record.Data, &msg) != nil || record.Time == 0 {
+					c.incomplete = true
+					continue
+				}
+				if msg.Source.Kind == "user" || msg.Source.Kind == "user-approval" {
 					c.user(ts, dshText(msg.Content))
 				}
 			}
@@ -536,14 +565,25 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) []humanMessage {
 	})
 }
 
-func forEachJSONLLine(path string, fn func(line []byte)) {
+func (c *humanCollector) checkScan(scanner *jsonlScanner) {
+	if scanner.Err() != nil || scanner.skipped {
+		c.incomplete = true
+	}
+}
+
+func (c *humanCollector) forEachJSONLLine(path string, fn func(line []byte)) {
 	f, err := os.Open(path)
 	if err != nil {
+		c.incomplete = true
 		return
 	}
 	defer f.Close()
 	scanner := newJSONLScanner(f)
+	defer c.checkScan(scanner)
 	for scanner.Scan() {
+		if len(scanner.Bytes()) == 0 {
+			continue
+		}
 		fn(scanner.Bytes())
 	}
 }
@@ -568,6 +608,9 @@ func (m sqliteExportMessage) injected() bool {
 // collectSqliteHumanMessages 按会话顺序遍历 message/part 的 text 部分。
 // requireRoot 为真时只认主 agent 的非 synthetic、非 model-only 消息（ZCode 用它区分子智能体收到的委派）。
 func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider, requireRoot bool) ([]humanMessage, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", sqliteReadOnlyURI(dbPath))
 	if err != nil {
 		return nil, err
@@ -581,12 +624,17 @@ func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider,
 	subSessions := map[string]bool{}
 	for rows.Next() {
 		var id, directory, path, parent string
-		if rows.Scan(&id, &directory, &path, &parent) == nil {
+		if err := rows.Scan(&id, &directory, &path, &parent); err != nil {
+			return nil, err
+		} else {
 			projects[id] = firstNonEmpty(directory, path)
 			subSessions[id] = parent != ""
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	// shortcut: 同一条消息的多个 text part 在 Go 侧按 message id 合并，SQL 不做 group_concat。
 	rows, err = db.Query(`select m.id, m.session_id, coalesce(m.time_created, 0), m.data, coalesce(p.data, '')
@@ -612,6 +660,9 @@ func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider,
 		case current.Role == "assistant":
 			c.assistant(text)
 		case current.Role == "user" && !(requireRoot && current.injected()):
+			if currentTs == 0 {
+				c.incomplete = true
+			}
 			c.user(time.UnixMilli(currentTs).UTC(), text)
 		}
 	}
@@ -633,15 +684,24 @@ func collectSqliteHumanMessages(dbPath string, tf TimeFilter, provider Provider,
 			flush()
 			currentID, currentTs, texts = id, ts, nil
 			current = sqliteExportMessage{}
-			json.Unmarshal([]byte(data), &current)
+			if json.Unmarshal([]byte(data), &current) != nil {
+				c.incomplete = true
+			}
 		}
 		var part sqliteExportPart
 		// part 级 synthetic 只丢该段（常见是附在真人消息后的系统提醒），其余文本保留。
-		if json.Unmarshal([]byte(partData), &part) == nil && part.Type == "text" && !part.Synthetic {
+		if json.Unmarshal([]byte(partData), &part) != nil {
+			c.incomplete = true
+			continue
+		}
+		if part.Type == "text" && !part.Synthetic {
 			texts = append(texts, part.Text)
 		}
 	}
 	flush()
+	if c.incomplete {
+		return c.msgs, errPromptScan
+	}
 	return c.msgs, rows.Err()
 }
 
@@ -787,6 +847,13 @@ func exportHumanMessages(config Config, tf TimeFilter, opts cliOptions) error {
 	if err != nil {
 		return err
 	}
+	if opts.Session != "" || opts.Project != "" {
+		msgs = filterHumanMessages(msgs, opts)
+		counts = map[string]int{}
+		for _, m := range msgs {
+			counts[m.Provider]++
+		}
+	}
 	if opts.Export != "" {
 		if err := writeHumanMessagesJSONL(msgs, opts.Export); err != nil {
 			return err
@@ -826,26 +893,32 @@ func humanExportTargets(config Config) []humanExportTarget {
 	return targets
 }
 
+func collectHumanTarget(target humanExportTarget, tf TimeFilter) ([]humanMessage, error) {
+	switch target.provider {
+	case ProviderClaude, ProviderQoder:
+		return collectClaudeHumanMessages(target.dataDir, tf, target.provider)
+	case ProviderCodex:
+		return collectCodexHumanMessages(target.dataDir, tf)
+	case ProviderPi:
+		return collectPiHumanMessages(target.dataDir, tf)
+	case ProviderDsh:
+		return collectDSHHumanMessages(target.dataDir, tf)
+	case ProviderZcode:
+		return collectSqliteHumanMessages(filepath.Join(target.dataDir, "cli", "db", "db.sqlite"), tf, target.provider, true)
+	case ProviderOpenCode:
+		return collectSqliteHumanMessages(openCodeDBPathForDataDir(target.dataDir), tf, target.provider, false)
+	}
+	return nil, errPromptScan
+}
+
 func collectHumanMessages(targets []humanExportTarget, tf TimeFilter) ([]humanMessage, map[string]int, error) {
 	var msgs []humanMessage
 	counts := map[string]int{}
 	for _, target := range targets {
-		var part []humanMessage
-		err := error(nil)
-		switch target.provider {
-		case ProviderClaude, ProviderQoder:
-			part = collectClaudeHumanMessages(target.dataDir, tf, target.provider)
-		case ProviderCodex:
-			part = collectCodexHumanMessages(target.dataDir, tf)
-		case ProviderPi:
-			part = collectPiHumanMessages(target.dataDir, tf)
-		case ProviderDsh:
-			part = collectDSHHumanMessages(target.dataDir, tf)
-		case ProviderZcode:
-			part, err = collectSqliteHumanMessages(filepath.Join(target.dataDir, "cli", "db", "db.sqlite"), tf, target.provider, true)
-		case ProviderOpenCode:
-			part, err = collectSqliteHumanMessages(openCodeDBPathForDataDir(target.dataDir), tf, target.provider, false)
-		}
+		part, err := collectHumanTarget(target, tf)
+		if err == os.ErrNotExist || err == errPromptScan {
+			err = nil
+		} // 原始导出保留可读取的记录
 		if err != nil {
 			Warn("人类消息导出跳过 provider", "provider", string(target.provider), "error", err.Error())
 			continue

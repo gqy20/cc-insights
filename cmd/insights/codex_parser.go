@@ -266,17 +266,34 @@ func parseCodexSessionFileTail(filePath string, offset int64, snap *SessionTailS
 	return offset + consumed, snapshotSessionTailState(state)
 }
 
-func parseCodexSessionMeta(raw json.RawMessage, state *codexSessionState, fallback time.Time) {
-	var payload struct {
-		ID        string `json:"id"`
-		SessionID string `json:"session_id"`
-		Timestamp string `json:"timestamp"`
-		Cwd       string `json:"cwd"`
+type codexSessionMeta struct {
+	ID             string          `json:"id"`
+	SessionID      string          `json:"session_id"`
+	Timestamp      string          `json:"timestamp"`
+	Cwd            string          `json:"cwd"`
+	Source         json.RawMessage `json:"source"`
+	ForkedFromID   string          `json:"forked_from_id"`
+	AttachedThread bool            `json:"attached_thread"`
+}
+
+func (m codexSessionMeta) sessionKey(fallback string) string {
+	return firstNonEmpty(strings.TrimSpace(m.ID), strings.TrimSpace(m.SessionID), fallback)
+}
+
+func (m codexSessionMeta) subagent(session string, threads map[string]bool) bool {
+	var src struct {
+		Subagent json.RawMessage `json:"subagent"`
 	}
+	_ = json.Unmarshal(m.Source, &src)
+	return threads[session] || m.ForkedFromID != "" || m.AttachedThread || (len(src.Subagent) > 0 && string(src.Subagent) != "null")
+}
+
+func parseCodexSessionMeta(raw json.RawMessage, state *codexSessionState, fallback time.Time) {
+	var payload codexSessionMeta
 	if json.Unmarshal(raw, &payload) != nil {
 		return
 	}
-	state.SessionID = firstNonEmpty(payload.ID, payload.SessionID, state.SessionID)
+	state.SessionID = payload.sessionKey(state.SessionID)
 	if payload.Cwd != "" {
 		state.Project = payload.Cwd
 	}

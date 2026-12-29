@@ -510,6 +510,14 @@ func listProjectJSONLFileInfos(dataDir string) ([]projectFileInfo, error) {
 }
 
 func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, error) {
+	files, err := scanLogFileInfos(provider, dataDir)
+	if err == errPromptScan {
+		err = nil
+	}
+	return files, err
+}
+
+func scanLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, error) {
 	resolvedDataDir := dataDir
 	if resolved, err := filepath.EvalSymlinks(dataDir); err == nil {
 		resolvedDataDir = resolved
@@ -543,10 +551,14 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 	if provider == ProviderDsh {
 		ext = dshSessionFile
 	}
+	var scanErr error
 	var files []projectFileInfo
 	for _, rootDir := range rootDirs {
 		err := filepath.WalkDir(rootDir, func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
+				if path != rootDir || !os.IsNotExist(err) {
+					scanErr = errPromptScan
+				}
 				return nil
 			}
 			if entry.IsDir() || !matchRolloutFile(provider, entry.Name(), ext) {
@@ -554,6 +566,9 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 			}
 			info, err := entry.Info()
 			if err != nil {
+				if path != rootDir || !os.IsNotExist(err) {
+					scanErr = errPromptScan
+				}
 				return nil
 			}
 			rel, err := filepath.Rel(resolvedDataDir, path)
@@ -583,7 +598,7 @@ func listLogFileInfos(provider Provider, dataDir string) ([]projectFileInfo, err
 		// 活跃 sqlite 库的写入先落 WAL：合并 -wal/-shm 统计作为变更信号。
 		files = sqliteDataFileInfos(files)
 	}
-	return files, nil
+	return files, scanErr
 }
 
 // providerPathRelevant 过滤 provider 无关的文件。

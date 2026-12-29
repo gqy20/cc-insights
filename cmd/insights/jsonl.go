@@ -13,6 +13,7 @@ const maxJSONLLineBytes = 64 << 20
 const jsonlReadBufferBytes = 64 << 10
 
 type jsonlScanner struct {
+	skipped      bool
 	reader       *bufio.Reader
 	line         []byte
 	maxLineBytes int
@@ -64,6 +65,7 @@ func (s *jsonlScanner) Scan() bool {
 		s.consumed += int64(len(fragment))
 		if !overLimit {
 			if len(fragment) > s.maxLineBytes-len(s.line) {
+				s.skipped = true
 				overLimit = true
 				s.resetLine()
 			} else {

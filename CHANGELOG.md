@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### 提问统计与追溯
+
+- `rec --prompts --prompt-stats` 按设备、渠道和北京时间自然日输出脱敏摘要及采集状态。`--prompt-details` 在源机复查同口径去重明细，支持可选主题、类型和上下文。
+- 修复 `rec --prompts --export` 和 `--daily` 忽略会话与项目筛选的问题。Codex 提问明细与会话分析使用相同的会话标识回退顺序。
+
 ### 浏览器活动
 
 - 增加 `net`、`/api/browser` 和「AI 浏览器」页。单独统计 Codex、Claude Code 和 DSH 的显式导航、交互、搜索、联网打开、页内查找与抓取。按文件复用本地索引，支持项目、域名和日期筛选。

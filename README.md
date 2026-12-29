@@ -234,6 +234,47 @@ Codex 数据目录示例：
 | `--cache <path>` | 缓存目录（默认 `~/.cc-insights/cache`；内部按 provider 隔离，例如 `claude/cache.db`、`codex/cache.db`） |
 | `--rules <path>` | Bash 分类规则（默认内置 `rules/bash.yml`，也读 `~/.cc-insights/bash.yml`） |
 
+### 每日提问摘要与源机追溯
+
+在每台设备上给它指定一个稳定、非敏感且唯一的别名。开发目录可把以下命令中的 `cc-insights` 换为 `go run ./cmd/insights`。
+
+```powershell
+cc-insights rec --prompts --provider all --prompt-stats --device demo --start 2026-01-01 --end 2026-01-02
+```
+
+stdout 只输出一个 JSON 对象。以下为单渠道合成例。
+
+```json
+{"v":1,"device":"demo","generated_at":"2026-01-03T00:00:00Z","tz":"+08:00","channels":{"claude":"ok"},"rows":[{"device":"demo","provider":"claude","date":"2026-01-02","raw_messages":6,"prompts":5,"characters":15,"kinds":{"followup":3,"task":2},"hourly":[5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}
+```
+
+- `v` 是摘要协议版本，`generated_at` 为 UTC 采集开始时间。按 `(device, provider, date)` 替换同键数据，重复采集不要相加。`date` 固定为北京时间 UTC+08:00，起止日期均含。默认全历史，摘要的 `--preset 24h/7d/30d/90d` 分别覆盖含今天的 1/7/30/90 个北京时间自然日。自动同步建议显式传两个日期。`--data` 需指定单个渠道。
+- 先检查 `channels`。`ok` 表示完成扫描，该范围内无行的日期表示未读到消息。`missing` 表示找不到日志文件或数据库，`error` 表示检测到读取、解析或过滤错误。两者均不出行，保留原有数据并提示缺口。部分成功退出 0，全渠道不可用仍输出状态并非零退出。参数错误非零退出，诊断走 stderr。不要把 stderr 并入管道。若使用了会话或项目筛选，结果仅供局部核对，勿覆盖完整日报。
+- `raw_messages` 是既有人类消息导出在该北京时间日的条数，含重复及已标记的子线程、外部来源。`prompts` 仅保留手工或来源为空的消息，排除子线程、`:sub`、空白，按渠道、会话、导出时间（秒）、清理及脱敏后去首尾空白的文本去重。`characters` 按 Unicode 码点计数。`kinds` 按类型计数，`hourly` 依次为 0–23 时，两者各自合计等于 `prompts`。用量和消息量仍走 `sum --daily` v2，原 `rec --prompts --daily` 仍按本机日期展示未去重条数。
+- 摘要只含计数、固定元数据、指定的设备别名和可选主题名。过滤配置、日志留存和版本都会影响结果。扫描无法识别已删除的部分历史。为保留跨日类型与追问关系，指定一天也要扫描历史。
+
+在来源设备执行下列命令。使用相同日志、过滤配置和主题文件。明细包含敏感内容，请仅在本机查看。
+
+```powershell
+$bucket = @('rec','--prompts','--provider','claude','--prompt-details','--start','2026-01-02','--end','2026-01-02')
+$rows = @(cc-insights @bucket | ForEach-Object { $_ | ConvertFrom-Json })
+$rows.Count
+cc-insights @bucket --kind task --context
+$sid = $rows[0].session
+if ($sid) {
+  cc-insights @bucket --session $sid --context
+  cc-insights ses --provider claude --preset all --session $sid -j
+  cc-insights why --provider claude --preset all --session $sid -j
+  cc-insights rec --prompts --provider claude --preset all --session $sid --export -
+}
+```
+
+明细为 JSONL，包含北京时间、会话、项目、类型和脱敏文本。`--context` 增加上一条助手回复末尾（最多 600 字符）。Codex 优先使用 `id`，其次 `session_id`，都缺失时与会话分析一样使用日志路径。`ses` 查看会话，`why` 只查失败证据。两者依赖分析缓存，缓存未更新或日志仅有提问、暂无助手回复时可能没有命中。显式空白 `--session` 会报错，避免意外查到所有会话。原始 `--export -` 与 `--daily` 支持 `--session` 精确匹配和 `--project` 忽略大小写的路径片段匹配，两项取交集，未命中为空。合成例中 A 4 条、B 2 条，A 有同秒同文重复 1 条，明细为 A 3 条、B 2 条，其中 `--kind task` 共 2 条。
+
+可选地给摘要和明细都加 `--topic-rules topics.json`，文件内容例如 `[{"name":"build","pattern":"compile|build"},{"name":"test","pattern":"unit test"}]`。名称和设备别名限 1–64 个字母、数字、下划线或短横线。每条只分配一个主主题。取最后一个 `## My request:` 之后的内容，否则截去引用聊天、环境或批注段。从前 6000 个码点按 Go 正则忽略大小写匹配，按不同完整匹配串数量选最高分，同分取文件顺序，未匹配为 `other`。不支持 Python 特有的前后断言和捕获组计分。
+
+同会话内未匹配的 `followup/continue/approval` 若不超过 32 个码点，且距最近直接命中大于 0、至多 30 分钟，则沿用其主题。推断不刷新时间，其他未分类消息清除锚点。`topics` 是总分布，`inferred` 是其中推断出的子集，空分布省略。明细可加 `--topic build` 或 `--inferred-only`。业务词库和原文匹配由调用方维护。
+
 ## 与 AI 协作
 
 cc-insights 本身就是为 AI 协作设计的诊断工具。所有命令支持 `-j` / `--format json`，输出结构化数据供 Claude Code、Codex 等 AI 直接解析和继续推理：

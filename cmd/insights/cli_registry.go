@@ -211,12 +211,22 @@ var cmdRec = &Command{
 	Examples: []string{
 		"cc-insights rec -p 30d --detail",
 		"cc-insights rec -p 30d --prompts",
+		"cc-insights rec --prompts --prompt-stats --device demo --provider all --preset 7d",
+		"cc-insights rec --prompts --prompt-details --provider claude --start 2026-01-02 --end 2026-01-02",
 		"cc-insights rec --id performance.slowest_call -j",
 	},
 	Flags: func(fs *flag.FlagSet, opts *cliOptions) {
 		registerCommonAnalysisFlags(fs, opts)
 		fs.StringVar(&opts.ID, "id", "", "按诊断 ID 过滤")
 		fs.BoolVar(&opts.Detail, "detail", false, "展开诊断触发条件、根因候选和优化目标")
+		fs.BoolVar(&opts.PromptStats, "prompt-stats", false, "配合 --prompts --device：导出北京时间每日提问摘要 JSON")
+		fs.BoolVar(&opts.PromptDetails, "prompt-details", false, "配合 --prompts --provider --start --end：本机查看去重提问 JSONL")
+		fs.StringVar(&opts.Device, "device", "", "提问摘要的设备别名")
+		fs.BoolVar(&opts.PromptContext, "context", false, "提问明细附上上一条助手回复末尾")
+		fs.StringVar(&opts.PromptKind, "kind", "", "按提问类型筛选明细")
+		fs.StringVar(&opts.TopicRules, "topic-rules", "", "提问摘要或明细的可选主题规则 JSON 文件")
+		fs.StringVar(&opts.PromptTopic, "topic", "", "按主题筛选明细")
+		fs.BoolVar(&opts.InferredOnly, "inferred-only", false, "明细仅显示从同会话推断主题的提问")
 		fs.BoolVar(&opts.Prompts, "prompts", false, "分析用户输入提示词画像")
 		fs.StringVar(&opts.Project, "project", "", "按项目路径片段过滤（配合 --prompts）")
 		fs.StringVar(&opts.Session, "session", "", "按 session_id 过滤（配合 --prompts）")
@@ -224,6 +234,9 @@ var cmdRec = &Command{
 		fs.BoolVar(&opts.Daily, "daily", false, "配合 --prompts：统计每天各 agent 工具的提示词数量（天×渠道表）")
 	},
 	Run: func(opts cliOptions) error {
+		if opts.PromptStats || opts.PromptDetails || opts.PromptContext || opts.PromptKind != "" || opts.TopicRules != "" || opts.PromptTopic != "" || opts.InferredOnly || opts.Device != "" {
+			return runPromptExport(os.Stdout, opts)
+		}
 		tf, preset, err := timeFilterFromCLIOptions(opts)
 		if err != nil {
 			return err
