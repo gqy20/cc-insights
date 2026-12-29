@@ -22,6 +22,7 @@ type codexRecord[T any] struct {
 
 type codexSessionState struct {
 	SessionID    string
+	TokenTotal   int64
 	Project      string
 	CurrentModel string
 	StartedAt    time.Time
@@ -90,10 +91,11 @@ func scanCodexRecords(r io.Reader, state *codexSessionState, tf TimeFilter, agg 
 			parseCodexTurnContext(record.Payload, state)
 		}
 
-		if hasTimestamp && !tf.Contains(timestamp) {
-			continue
-		}
-		if !hasTimestamp && hasTimeFilter(tf) {
+		if (hasTimestamp && !tf.Contains(timestamp)) || (!hasTimestamp && hasTimeFilter(tf)) {
+			// 时间窗口之前的用量可能在窗口内重放，只更新去重状态。
+			if record.Type == "event_msg" && bytes.Contains(record.Payload, []byte("token_count")) {
+				state.consumeTokenUsage(record.Payload)
+			}
 			continue
 		}
 
@@ -150,6 +152,7 @@ func finalizeCodexPendings(agg *ProjectAggregate, state *codexSessionState) {
 // RecordedMissing 后续真实结果到达时修正计数）。
 type SessionTailState struct {
 	SessionID    string
+	TokenTotal   int64
 	Project      string
 	CurrentModel string
 	StartedUnix  int64
@@ -179,6 +182,7 @@ type pendingTailSnapshot struct {
 func snapshotSessionTailState(state *codexSessionState) *SessionTailState {
 	snap := &SessionTailState{
 		SessionID:    state.SessionID,
+		TokenTotal:   state.TokenTotal,
 		Project:      state.Project,
 		CurrentModel: state.CurrentModel,
 		StartedUnix:  state.StartedAt.Unix(),
@@ -211,6 +215,7 @@ func snapshotSessionTailState(state *codexSessionState) *SessionTailState {
 func restoreSessionTailState(snap *SessionTailState) *codexSessionState {
 	state := &codexSessionState{
 		SessionID:    snap.SessionID,
+		TokenTotal:   snap.TokenTotal,
 		Project:      snap.Project,
 		CurrentModel: snap.CurrentModel,
 		StartedAt:    time.Unix(snap.StartedUnix, 0),
@@ -293,7 +298,10 @@ func parseCodexSessionMeta(raw json.RawMessage, state *codexSessionState, fallba
 	if json.Unmarshal(raw, &payload) != nil {
 		return
 	}
-	state.SessionID = payload.sessionKey(state.SessionID)
+	if id := payload.sessionKey(state.SessionID); id != state.SessionID {
+		state.SessionID = id
+		state.TokenTotal = 0
+	}
 	if payload.Cwd != "" {
 		state.Project = payload.Cwd
 	}
@@ -877,25 +885,43 @@ func recordCodexContextCompacted(state *codexSessionState, timestamp time.Time, 
 	}
 }
 
-func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+type codexTokenUsage struct {
+	InputTokens           int `json:"input_tokens"`
+	CachedInputTokens     int `json:"cached_input_tokens"`
+	OutputTokens          int `json:"output_tokens"`
+	ReasoningOutputTokens int `json:"reasoning_output_tokens"`
+	TotalTokens           int `json:"total_tokens"`
+}
+
+// 同一会话可能在限额刷新或上下文压缩后重报用量，甚至改写 last_token_usage。
+// 只有相邻有效快照的正累计值相等才跳过。累计值回落和无累计值的旧日志仍按次记账。
+func (state *codexSessionState) consumeTokenUsage(raw json.RawMessage) (codexTokenUsage, bool) {
 	var payload struct {
+		Type string `json:"type"`
 		Info struct {
-			LastTokenUsage struct {
-				InputTokens           int `json:"input_tokens"`
-				CachedInputTokens     int `json:"cached_input_tokens"`
-				OutputTokens          int `json:"output_tokens"`
-				ReasoningOutputTokens int `json:"reasoning_output_tokens"`
-				TotalTokens           int `json:"total_tokens"`
-			} `json:"last_token_usage"`
+			LastTokenUsage  codexTokenUsage `json:"last_token_usage"`
+			TotalTokenUsage struct {
+				TotalTokens int64 `json:"total_tokens"`
+			} `json:"total_token_usage"`
 		} `json:"info"`
 	}
-	if json.Unmarshal(raw, &payload) != nil {
+	if json.Unmarshal(raw, &payload) != nil || payload.Type != "token_count" || payload.Info.LastTokenUsage.TotalTokens <= 0 {
+		return codexTokenUsage{}, false
+	}
+	total := payload.Info.TotalTokenUsage.TotalTokens
+	if total > 0 && total == state.TokenTotal {
+		return codexTokenUsage{}, false
+	}
+	state.TokenTotal = total
+	return payload.Info.LastTokenUsage, true
+}
+
+func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timestamp time.Time, agg *ProjectAggregate) {
+	usage, ok := state.consumeTokenUsage(raw)
+	if !ok {
 		return
 	}
-	tokens := payload.Info.LastTokenUsage.TotalTokens
-	if tokens <= 0 {
-		return
-	}
+	tokens := usage.TotalTokens
 	model := codexModel(state)
 	dateKey := timestamp.Format("2006-01-02")
 	projectName := codexProject(state)
@@ -907,10 +933,10 @@ func recordCodexTokenCount(raw json.RawMessage, state *codexSessionState, timest
 		ensureDailySessionRuntimeAggregate(agg, dateKey, sessionID),
 	} {
 		recordModelUsageLocked(target, model, tokens)
-		recordModelTokenBreakdownLocked(target, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.OutputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens)
-		recordCodexSessionTokenUsage(target, sessionID, projectName, model, timestamp, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
-		recordCodexCostUsageLocked(target, sessionID, projectName, model, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, 0, payload.Info.LastTokenUsage.OutputTokens+payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens, true)
-		recordContextTokenUsage(target, payload.Info.LastTokenUsage.InputTokens, payload.Info.LastTokenUsage.CachedInputTokens, payload.Info.LastTokenUsage.ReasoningOutputTokens, tokens)
+		recordModelTokenBreakdownLocked(target, model, usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens, usage.ReasoningOutputTokens)
+		recordCodexSessionTokenUsage(target, sessionID, projectName, model, timestamp, usage.InputTokens, usage.OutputTokens+usage.ReasoningOutputTokens, tokens)
+		recordCodexCostUsageLocked(target, sessionID, projectName, model, usage.InputTokens, usage.CachedInputTokens, 0, usage.OutputTokens+usage.ReasoningOutputTokens, tokens, true)
+		recordContextTokenUsage(target, usage.InputTokens, usage.CachedInputTokens, usage.ReasoningOutputTokens, tokens)
 	}
 	if agg.DailyModelCounts[dateKey] == nil {
 		agg.DailyModelCounts[dateKey] = make(map[string]int)

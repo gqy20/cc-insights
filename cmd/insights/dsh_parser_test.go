@@ -152,6 +152,83 @@ func TestParseDSHSubagentSessionMergesIntoParent(t *testing.T) {
 	}
 }
 
+func TestDSHSeededHistory(t *testing.T) {
+	dir := t.TempDir()
+	lines := []string{
+		`{"type":"session","id":"child","parentSession":"parent","isSeeded":true,"createdAt":1783072810000}`,
+		dshFixtureLines[1], dshFixtureLines[3], dshFixtureLines[4], dshFixtureLines[5],
+		`{"type":"session/end-seed","time":1783072806000,"data":{}}`,
+		`{"type":"tool/call","time":1783072807000,"data":{"name":"web_fetch","callId":"old","arguments":"{}"}}`,
+		dshFixtureLines[8], dshFixtureLines[9], dshFixtureLines[11],
+		`{"type":"session/end-seed","time":1783072809900,"data":{"inherited":true}}`,
+		`{"type":"turn/end","time":1783072809900,"data":{"reason":{"kind":"forked"}}}`,
+		`{"type":"user/message","time":1783072810000,"data":{"source":{"kind":"user"},"content":[{"type":"text","text":"检查新分支"}]}}`,
+		`{"type":"assistant/message","time":1783072810001,"data":{"message":{"source":{"model":"local"}},"usage":{"totalTokens":42}}}`,
+		`{"type":"session/end-seed","time":1783072810002,"data":{}}`,
+		`{"type":"tool/call","time":1783072810003,"data":{"name":"web_fetch","callId":"call-1","arguments":"{}"}}`,
+	}
+	path := writeDSHFile(t, dir, "child", lines)
+	agg := newProjectAggregate()
+	parseDSHSessionFileAggregate(path, TimeFilter{}, agg)
+	agg.finalize()
+	stat := agg.SessionStatsMap["parent"]
+	if stat == nil || stat.UserMessageCount != 1 || stat.AssistantMessageCount != 1 || stat.Title != "" || stat.Outcome == "forked" || stat.StartedAt != "2026-07-03T10:00:10Z" {
+		t.Errorf("parent stats: %+v", stat)
+	}
+	if len(agg.ModelUsage) != 1 || agg.ModelUsage["local"] == nil || agg.ModelUsage["local"].Tokens != 42 {
+		t.Errorf("usage: %+v", agg.ModelUsage)
+	}
+	if agg.EventTypes["dsh:tool/call"] != 1 || agg.EventTypes["dsh:turn/end"] != 0 || agg.EventTypes["dsh:assistant/attempt"] != 0 || agg.ToolStats["Bash"] != nil {
+		t.Errorf("events: %v", agg.EventTypes)
+	}
+	msgs, err := collectDSHHumanMessages(dir, TimeFilter{})
+	if err != nil || len(msgs) != 1 || msgs[0].Text != "检查新分支" || !msgs[0].Subagent || msgs[0].Context != "" {
+		t.Errorf("messages: %+v, err=%v", msgs, err)
+	}
+	events, err := scanBrowserLog(ProviderDsh, path)
+	if err != nil || len(events) != 1 || events[0].At.UnixMilli() != 1783072810003 {
+		t.Errorf("browser events: %+v, err=%v", events, err)
+	}
+}
+
+func TestDSHSeedBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, header, boundary string
+	}{
+		{"marker", `{"type":"session","isSeeded":true}`, `{"type":"session/end-seed","data":{"inherited":true}}`},
+		{"creation time", `{"type":"session","isSeeded":true,"createdAt":1783072803000}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lines := []string{tc.header, dshFixtureLines[1], `{"type":"session/end-seed","data":{}}`, dshFixtureLines[2], tc.boundary, dshFixtureLines[3]}
+			agg := newProjectAggregate()
+			parseDSHSessionFileAggregate(writeDSHFile(t, t.TempDir(), "child", lines), TimeFilter{}, agg)
+			if agg.EventTypes["dsh:user/message"] != 0 || agg.EventTypes["dsh:assistant/message"] != 1 {
+				t.Fatal(agg.EventTypes)
+			}
+		})
+	}
+}
+
+func TestDSHSeedCacheUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	writeDSHFixture(t, dir)
+	builder := CacheBuilder{DataDir: dir, Provider: ProviderDsh, CachePath: filepath.Join(t.TempDir(), "cache.db")}
+	cache, err := builder.buildFullCache(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, version := range []string{"4.37", "4.38", "4.39", CacheVersion} {
+		cache.Version = version
+		cache, err = builder.buildFullCache(cache)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (cache.BuildStats.ReusedFiles == 1) != (version == "4.39" || version == CacheVersion) {
+			t.Fatalf("DSH upgrade from %s: %+v", version, cache.BuildStats)
+		}
+	}
+}
+
 func TestDSHDispatch(t *testing.T) {
 	start := `{"type":"tool/ptc-dispatch-start","time":1783072804000,"data":{"rootCallId":"r","subCallId":"s","name":"pwsh","arguments":{"command":"Remove-Item Env:GIT_CONFIG_COUNT -ErrorAction SilentlyContinue; pnpm test"}}}`
 	end := `{"type":"tool/ptc-dispatch","time":1783072805000,"data":{"subCallId":"s","isError":true,"error":{"code":"command_failed"}}}`

@@ -527,6 +527,7 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) ([]humanMessage, err
 		defer dec.Close()
 		scanner := newJSONLScanner(dec.IOReadCloser())
 		defer c.checkScan(scanner)
+		var seed dshSeedFilter
 		for scanner.Scan() {
 			if len(scanner.Bytes()) == 0 {
 				continue
@@ -536,12 +537,12 @@ func collectDSHHumanMessages(dataDir string, tf TimeFilter) ([]humanMessage, err
 				c.incomplete = true
 				continue
 			}
-			if record.Type == "session" || record.Type == "session/subagent" {
-				var head dshSessionHead
-				if json.Unmarshal(scanner.Bytes(), &head) == nil {
-					c.project, c.session = head.Cwd, head.ID
-					c.setSubagent(head.DelegationDepth > 0 || head.IsSeeded || head.Type == "session/subagent")
-				}
+			if seed.skip(record) {
+				continue
+			}
+			if head := record.dshSessionHead; head.isHeader() {
+				c.project, c.session = head.Cwd, head.ID
+				c.setSubagent(head.DelegationDepth > 0 || head.IsSeeded || head.Type == "session/subagent")
 				continue
 			}
 			ts := time.UnixMilli(record.Time).UTC()

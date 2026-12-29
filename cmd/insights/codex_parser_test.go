@@ -204,6 +204,90 @@ func writeCodexRawFixture(t *testing.T, dataDir, name, content string) string {
 	return path
 }
 
+func TestCodexTokenCountReplay(t *testing.T) {
+	const first = `{"timestamp":"2026-12-20T23:59:59Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100},"last_token_usage":{"input_tokens":8,"cached_input_tokens":5,"output_tokens":2,"total_tokens":10}}}}` + "\n"
+	const nextDay = "2026-12-21"
+	replay := strings.Replace(first, "2026-12-20T23:59:59Z", nextDay+"T00:00:01Z", 1)
+	content := `{"timestamp":"2026-12-20T23:59:58Z","type":"session_meta","payload":{"id":"s","cwd":"/p"}}
+{"timestamp":"2026-12-20T23:59:58Z","type":"turn_context","payload":{"model":"m"}}
+` + first
+	// 跨日重复上报、压缩后只更新上下文大小，以及与上次等量的新请求。
+	tail := replay + `{"timestamp":"2026-12-21T00:00:02Z","type":"compacted","payload":{}}
+{"timestamp":"2026-12-21T00:00:03Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100},"last_token_usage":{"total_tokens":7}}}}
+` + strings.Replace(replay, ":100", ":110", 1)
+	dir := t.TempDir()
+	path := writeCodexRawFixture(t, dir, "rollout.jsonl", content)
+	builder := CacheBuilder{DataDir: dir, Provider: ProviderCodex, CachePath: filepath.Join(t.TempDir(), "cache.db")}
+	if err := builder.BuildFullCache(); err != nil {
+		t.Fatal(err)
+	}
+	header, err := loadCacheHeader(builder.CachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header.Version = "4.39"
+	if rebuilt, err := builder.buildFullCache(header); err != nil || rebuilt.BuildStats.ParsedFiles != 1 {
+		t.Fatalf("Codex must reparse files on upgrade: %v", err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(tail)
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	if err := builder.BuildFullCache(); err != nil {
+		t.Fatal(err)
+	}
+	cache, err := LoadCacheFile(builder.CachePath)
+	if err != nil || len(cache.ProjectFiles) != 1 {
+		t.Fatalf("load incremental cache: %v", err)
+	}
+	var incremental *ProjectAggregate
+	for _, file := range cache.ProjectFiles {
+		if file.TailState == nil || file.TailState.TokenTotal != 110 {
+			t.Fatalf("tail snapshot: %+v", file.TailState)
+		}
+		incremental = projectFileAggregateToAggregate(file.Aggregate)
+	}
+	full := newProjectAggregate()
+	parseCodexSessionFileAggregate(path, TimeFilter{}, full)
+	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	window := newProjectAggregate()
+	parseCodexSessionFileAggregate(path, TimeFilter{Start: &start}, window)
+	for name, agg := range map[string]*ProjectAggregate{"full": full, "tail": incremental, "window": window} {
+		want := 2
+		if name == "window" {
+			want = 1
+		}
+		if m := agg.ModelUsage["m"]; m == nil || m.Count != want || m.Tokens != want*10 || m.CachedInputTokens != want*5 {
+			t.Errorf("%s: model = %+v", name, m)
+		}
+		if agg.ContextStats.TokenEvents != want || agg.ContextStats.ContextCompactions != 1 || agg.CostModelStats["m"].RequestCount != want || agg.SessionStatsMap["s"].TotalTokens != want*10 {
+			t.Errorf("%s: context = %+v, cost = %+v", name, agg.ContextStats, agg.CostModelStats["m"])
+		}
+		if agg.DailyModelCounts[nextDay]["m"] != 1 || agg.DailyModelTokens[nextDay]["m"] != 10 ||
+			agg.DailyProjectRuntime[nextDay]["/p"].CostProjectStats["/p"].TotalTokens != 10 ||
+			agg.DailySessionRuntime[nextDay]["s"].CostSessionStats["s"].RequestCount != 1 {
+			t.Errorf("%s: daily usage = %v", name, agg.DailyModelTokens)
+		}
+	}
+}
+
+func TestCodexTokenCountResetAndLegacy(t *testing.T) {
+	const event = `{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":50},"last_token_usage":{"total_tokens":10}}}}` + "\n"
+	legacy := strings.Replace(event, `"total_token_usage":{"total_tokens":50},`, "", 1)
+	reset := strings.Replace(event, ":50", ":10", 1)
+	other := `{"type":"session_meta","payload":{"id":"other"}}` + "\n"
+	content := event + reset + reset + other + reset + legacy + legacy
+	agg := newProjectAggregate()
+	parseCodexSessionFileAggregate(writeCodexRawFixture(t, t.TempDir(), "reset.jsonl", content), TimeFilter{}, agg)
+	if m := agg.ModelUsage["unknown"]; m == nil || m.Count != 5 || m.Tokens != 50 {
+		t.Fatalf("usage after reset and session change = %+v", m)
+	}
+}
+
 func TestParseCodexItemCompletedStructuredResults(t *testing.T) {
 	content := `{"timestamp":"2026-12-20T10:00:00Z","type":"session_meta","payload":{"id":"sess-item","timestamp":"2026-12-20T10:00:00Z","cwd":"/tmp/codex-item"}}
 {"timestamp":"2026-12-20T10:00:01Z","type":"turn_context","payload":{"cwd":"/tmp/codex-item","model":"gpt-5.5"}}

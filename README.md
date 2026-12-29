@@ -46,7 +46,7 @@ cc-insights 的目标不是展示「用了多少 token、跑了多少命令」�
 
 用 `cc-insights cmd --provider codex -p 30d` 查看重复失败，或用 `cc-insights rec --provider codex -p 30d --id command.repeated_failure` 查看最频繁的一组。所选时间内，同一项目、会话、智能体和模型下，命令文本去除首尾空白后相同且确认失败至少 3 次就会列出。允许中间有成功或其他操作，首末失败间隔包含等待时间。复合命令按整条统计。新增字段 `repeated_failures` 只显示命令名和短指纹，不展示参数。
 
-用 `cc-insights err --provider codex -p 30d` 查看 `by_nature`，用 `cc-insights why --provider codex -p 30d --nature invalid_glob` 筛选已保留的样例。网页「失败原因」支持切换到「按性质查看」。缓存 4.38 使用 SQLite 分块存储。
+用 `cc-insights err --provider codex -p 30d` 查看 `by_nature`，用 `cc-insights why --provider codex -p 30d --nature invalid_glob` 筛选已保留的样例。网页「失败原因」支持切换到「按性质查看」。缓存自 4.38 起使用 SQLite 分块存储。
 
 ### AI 浏览器活动
 
@@ -65,6 +65,10 @@ cc-insights net --project demo --start 2026-12-01 --end 2026-12-07 -j
 - `-n` 限制展示记录数，优先展示最近导航，不影响总数。JSON 包含按日、项目、工具、渠道和域名分组的结果。
 
 ### 缓存升级与恢复
+
+升级至 4.40 后，首次查询 Codex 会重新解析日志。同一会话中相邻的有效 `token_count` 若累计 Token 总数相同且大于零，只计一次请求和用量。累计值回落或缺失时，仍按单次用量统计。
+
+从 4.39 之前的版本升级时，首次查询 DSH 会自动重建统计，首次查询浏览器活动会更新 DSH 索引。标记为 `isSeeded` 的子会话只统计自身新增的事件，继承的历史由父日志提供。如果父日志已删除，子会话中的历史副本也不会计入。
 
 每个渠道的 `cache.db` 独立保存文件、日期、项目和会话统计。首次刷新会在临时文件中转换兼容的 4.37 Gob 缓存，提交成功后替换旧文件。迁移时需预留新旧两份缓存的磁盘空间。原始会话文件不会被改写。请避免新旧版程序同时写入同一目录。
 

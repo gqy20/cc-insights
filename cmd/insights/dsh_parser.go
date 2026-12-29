@@ -21,7 +21,7 @@ import (
 const dshSessionFile = "session.v4.jsonl.zstd"
 
 type dshRecord struct {
-	Type string          `json:"type"`
+	dshSessionHead
 	Time int64           `json:"time"`
 	Data json.RawMessage `json:"data"`
 }
@@ -35,6 +35,52 @@ type dshSessionHead struct {
 	IsSeeded        bool   `json:"isSeeded"`
 	ParentSession   string `json:"parentSession"`
 	Origin          string `json:"origin"`
+}
+
+func (h dshSessionHead) isHeader() bool {
+	return h.Type == "session" || h.Type == "session/subagent"
+}
+
+// DSH 将父日志前缀复制到 seeded 子会话。按文件识别边界，避免并行解析和
+// 增量复用依赖父文件的处理顺序。普通 end-seed 也可能出现在复制的历史中。
+type dshSeedFilter struct {
+	seeded    bool
+	createdAt int64
+	afterSeed bool
+}
+
+func (f *dshSeedFilter) skip(r dshRecord) bool {
+	if r.isHeader() {
+		*f = dshSeedFilter{seeded: r.IsSeeded, createdAt: r.CreatedAt}
+		return false
+	}
+	if f.afterSeed {
+		f.afterSeed = false
+		// 继承段后可能紧跟父轮次的合成结束事件。
+		if r.Type == "turn/end" {
+			var end struct {
+				Reason struct{ Kind string } `json:"reason"`
+			}
+			return json.Unmarshal(r.Data, &end) == nil && end.Reason.Kind == "forked"
+		}
+	}
+	if !f.seeded {
+		return false
+	}
+	if r.Type == "session/end-seed" {
+		var end struct {
+			Inherited bool `json:"inherited"`
+		}
+		if json.Unmarshal(r.Data, &end) == nil && end.Inherited {
+			f.seeded, f.afterSeed = false, true
+		}
+		return true
+	}
+	// 兼容没有显式边界的日志，保留从子会话创建时刻开始的事件。
+	if f.createdAt > 0 && r.Time >= f.createdAt {
+		f.seeded = false
+	}
+	return f.seeded
 }
 
 type dshContent struct {
@@ -131,17 +177,20 @@ func parseDSHSessionFileAggregate(filePath string, tf TimeFilter, agg *ProjectAg
 func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAggregate) {
 	scanner := newJSONLScanner(r)
 	seen := make(map[string]bool)
+	var seed dshSeedFilter
 	for scanner.Scan() {
 		var record dshRecord
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
+		if json.Unmarshal(scanner.Bytes(), &record) != nil || seed.skip(record) {
 			continue
 		}
-		timestamp := time.UnixMilli(record.Time).UTC()
+		var timestamp time.Time
 		hasTimestamp := record.Time > 0
+		if hasTimestamp {
+			timestamp = time.UnixMilli(record.Time).UTC()
+		}
 
 		// 会话头的字段就在行顶层（没有 data 包裹）。
-		var head dshSessionHead
-		if json.Unmarshal(scanner.Bytes(), &head) == nil && (head.Type == "session" || head.Type == "session/subagent") {
+		if head := record.dshSessionHead; head.isHeader() {
 			if head.ID != "" {
 				state.SessionID = head.ID
 			}

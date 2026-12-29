@@ -40,7 +40,22 @@ import (
 // 4.36 保留命令失败指纹与时间，支持跨日重复失败检测。
 // 4.37 确认失败按性质分组，保留原始分类和原因。
 // 4.38 SQLite 分块，沿用 4.37 文件级统计口径。
-const CacheVersion = "4.38"
+// 4.39 DSH 排除 seeded 子会话复制的父历史。
+// 4.40 Codex 按会话累计用量过滤重复 token_count，续解析保留最近累计值。
+const CacheVersion = "4.40"
+
+func canReuseFileStats(provider Provider, version string) bool {
+	switch version {
+	case CacheVersion:
+		return true
+	case "4.39":
+		return provider != ProviderCodex
+	case "4.37", "4.38":
+		return provider != ProviderCodex && provider != ProviderDsh
+	default:
+		return false
+	}
+}
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

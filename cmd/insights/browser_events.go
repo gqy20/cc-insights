@@ -18,6 +18,7 @@ type browserEvent struct {
 	Kind, Tool, Domain, Page, Project, Status string
 }
 type browserLog struct {
+	seed    dshSeedFilter
 	project string
 	events  []browserEvent
 	seen    map[string]int
@@ -259,17 +260,19 @@ func (s *browserLog) claude(line []byte) {
 	}
 }
 func (s *browserLog) dsh(line []byte) {
-	if !bytes.Contains(line[:min(len(line), 256)], []byte("tool/")) {
-		if bytes.Contains(line[:min(len(line), 128)], []byte("session")) {
-			var h dshSessionHead
-			if json.Unmarshal(line, &h) == nil && h.Cwd != "" {
-				s.project = projectLabel(h.Cwd)
-			}
-		}
+	prefix := line[:min(len(line), 256)]
+	if !bytes.Contains(prefix, []byte("tool/")) && !bytes.Contains(prefix, []byte("session")) {
 		return
 	}
 	var r dshRecord
-	if json.Unmarshal(line, &r) != nil || r.Time <= 0 {
+	if json.Unmarshal(line, &r) != nil || s.seed.skip(r) {
+		return
+	}
+	if r.isHeader() {
+		s.project = projectLabel(r.Cwd)
+		return
+	}
+	if r.Time <= 0 {
 		return
 	}
 	at := time.UnixMilli(r.Time).UTC()

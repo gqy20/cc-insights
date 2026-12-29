@@ -69,7 +69,7 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		return nil, fmt.Errorf("加载 Bash 规则失败: %w", err)
 	}
 
-	if previous != nil && ((previous.Version != CacheVersion && previous.Version != "4.37") || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
+	if previous != nil && (!canReuseFileStats(provider, previous.Version) || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
 		previous = nil
 	}
 

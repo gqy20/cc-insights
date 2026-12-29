@@ -79,9 +79,12 @@ func loadBrowserEvents(config Config, provider Provider) ([]browserEvent, error)
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return nil, err
 	}
-	const schema = 1
+	schema := 1
+	if provider == ProviderDsh {
+		schema = 2 // 排除 seeded 子会话复制的父日志。
+	}
 	if version != schema {
-		if _, err = tx.Exec("PRAGMA user_version=1"); err != nil {
+		if _, err = tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", schema)); err != nil {
 			return nil, err
 		}
 	}
