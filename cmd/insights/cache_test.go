@@ -179,7 +179,7 @@ func TestCacheFileQueryByTimeRange(t *testing.T) {
 	// Arrange
 	cache := &CacheFile{
 		Version:    "1.0",
-		LastUpdate: time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC),
+		LastUpdate: time.Date(2026, 1, 8, 12, 0, 0, 0, time.Local),
 		DailyStats: map[string]*DayAggregate{
 			"2026-01-06": {Date: "2026-01-06", MessageCount: 50, SessionCount: 2},
 			"2026-01-07": {Date: "2026-01-07", MessageCount: 80, SessionCount: 3},
@@ -187,8 +187,8 @@ func TestCacheFileQueryByTimeRange(t *testing.T) {
 		},
 	}
 
-	start := time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2026, 1, 8, 23, 59, 59, 0, time.UTC)
+	start := time.Date(2026, 1, 7, 0, 0, 0, 0, time.Local)
+	end := time.Date(2026, 1, 8, 23, 59, 59, 0, time.Local)
 
 	// Act
 	result := cache.QueryByTimeRange(start, end)

@@ -762,8 +762,8 @@ func TestQueryByTimeRange_FilterGlobalStats(t *testing.T) {
 	cache.ModelUsage["model-z"] = &ModelUsageItem{Model: "model-z", Count: 100}
 
 	// Act: 查询 2026-01-01 到 2026-01-02 范围（不包含 project-c/model-z）
-	start, _ := time.Parse("2006-01-02", "2026-01-01")
-	end, _ := time.Parse("2006-01-02", "2026-01-03")
+	start, _ := parseDateOnly("2026-01-01")
+	end, _ := parseDateOnly("2026-01-03")
 	result := cache.QueryByTimeRange(start, end)
 
 	// Assert: DailyStats 应只包含 2 天

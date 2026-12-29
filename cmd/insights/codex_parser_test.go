@@ -152,8 +152,8 @@ func TestBuildFullCacheCodexProvider(t *testing.T) {
 		t.Fatalf("cache command strata = %+v, want one successful test row", cache.CommandStrata)
 	}
 	filtered := cache.QueryByTimeRange(
-		time.Date(2026, 7, 3, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 4, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 7, 3, 0, 0, 0, 0, time.Local),
+		time.Date(2026, 7, 4, 0, 0, 0, 0, time.Local),
 	)
 	if filtered.TaskPlanAnalysis == nil || filtered.TaskPlanAnalysis.PlanLifecycle.SessionsWithPlan != 1 {
 		t.Fatalf("filtered plan sessions = %+v, want one session preserved through cache snapshot", filtered.TaskPlanAnalysis)
@@ -205,6 +205,7 @@ func writeCodexRawFixture(t *testing.T, dataDir, name, content string) string {
 }
 
 func TestCodexTokenCountReplay(t *testing.T) {
+	useDailyZone(t, time.UTC)
 	const first = `{"timestamp":"2026-12-20T23:59:59Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100},"last_token_usage":{"input_tokens":8,"cached_input_tokens":5,"output_tokens":2,"total_tokens":10}}}}` + "\n"
 	const nextDay = "2026-12-21"
 	replay := strings.Replace(first, "2026-12-20T23:59:59Z", nextDay+"T00:00:01Z", 1)

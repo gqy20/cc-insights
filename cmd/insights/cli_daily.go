@@ -27,6 +27,7 @@ const dailyDigestSchemaVersion = 2
 // dailyDigestRow 每日×渠道消耗行。
 // v2 新增：failures/suspected/missing、failure_reasons、hourly、projects。
 type dailyDigestRow struct {
+	DayZone    string                    `json:"day_zone,omitempty"`
 	V          int                       `json:"v"`
 	Device     string                    `json:"device"`
 	Provider   string                    `json:"provider"`
@@ -93,7 +94,7 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 
 	now := time.Now()
 	exportedAt := now.Format(time.RFC3339)
-	tz := now.Format("-07:00")
+
 	var rows []dailyDigestRow
 	for _, provider := range providers {
 		sub := cfg
@@ -111,18 +112,26 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 			continue
 		}
 		for date, day := range cache.DailyStats {
+			dayStart, err := parseDateOnly(date)
+			if err != nil {
+				return nil, fmt.Errorf("无效的缓存日期 %q: %w", date, err)
+			}
 			row := dailyDigestRow{
-				V: dailyDigestSchemaVersion, Device: device, Provider: string(provider),
-				Date: date, TZ: tz, Messages: day.MessageCount, Sessions: day.SessionCount,
+				DayZone: cache.DayZone,
+				V:       dailyDigestSchemaVersion, Device: device, Provider: string(provider),
+				Date: date, TZ: dayStart.Format("-07:00"), Messages: day.MessageCount, Sessions: day.SessionCount,
 				ToolCalls: day.ToolCallCount, ExportedAt: exportedAt,
 			}
-			if len(day.ModelCounts) > 0 {
+			if len(day.ModelCounts)+len(day.ModelTokens) > 0 {
 				row.Models = make(map[string]dailyModelStat, len(day.ModelCounts))
 				for model, count := range day.ModelCounts {
-					row.Models[model] = dailyModelStat{Count: count, Tokens: day.ModelTokens[model]}
+					row.Models[model] = dailyModelStat{Count: count}
 				}
 			}
-			for _, tokens := range day.ModelTokens {
+			for model, tokens := range day.ModelTokens {
+				m := row.Models[model]
+				m.Tokens = tokens
+				row.Models[model] = m
 				row.Tokens += tokens
 			}
 			row.Hourly = day.HourlyCounts
@@ -159,11 +168,8 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 				}
 			}
 			// 各项目当日 token（日级项目 runtime 的模型用量求和）
-			if projects, ok := cache.DailyProjectRuntime[date]; ok && len(row.Projects) > 0 {
+			if projects, ok := cache.DailyProjectRuntime[date]; ok {
 				for project, snapshot := range projects {
-					if _, tracked := row.Projects[project]; !tracked {
-						continue
-					}
 					stat := row.Projects[project]
 					for _, usage := range snapshot.ModelUsage {
 						stat.Tokens += usage.Tokens
@@ -172,7 +178,12 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 						stat.CacheRead += costStat.CacheReadTokens
 						stat.CacheWrite += costStat.CacheCreationTokens
 					}
-					row.Projects[project] = stat
+					if stat != (dailyProjectStat{}) {
+						if row.Projects == nil {
+							row.Projects = make(map[string]dailyProjectStat)
+						}
+						row.Projects[project] = stat
+					}
 				}
 			}
 			rows = append(rows, row)
@@ -241,8 +252,16 @@ func mergeDailyDigestRows(existing, fresh []dailyDigestRow) []dailyDigestRow {
 	}
 	for _, row := range fresh {
 		key := dailyDigestKeyOf(row)
-		if old, ok := merged[key]; ok && old.ExportedAt > row.ExportedAt {
-			continue
+		if old, ok := merged[key]; ok {
+			oldTime, e1 := time.Parse(time.RFC3339, old.ExportedAt)
+			newTime, e2 := time.Parse(time.RFC3339, row.ExportedAt)
+			if e1 == nil && e2 == nil {
+				if oldTime.After(newTime) {
+					continue
+				}
+			} else if old.ExportedAt > row.ExportedAt {
+				continue
+			}
 		}
 		merged[key] = row
 	}
@@ -274,6 +293,17 @@ func writeDailyDigestFile(path string, rows []dailyDigestRow, rewrite bool) erro
 			return fmt.Errorf("读取既有导出失败: %w", err)
 		}
 		if len(existing) > 0 {
+			// 跨日重分桶会让旧键消失，按键覆盖无法判断旧行是迁移还是历史缺失。
+			type source struct{ device, provider string }
+			zones := map[source]string{}
+			for _, r := range rows {
+				zones[source{r.Device, r.Provider}] = r.DayZone
+			}
+			for _, old := range existing {
+				if z, ok := zones[source{old.Device, old.Provider}]; ok && z != old.DayZone {
+					return fmt.Errorf("日报分日口径已变更，未写入旧文件。请使用 --out 导出到新文件，核对历史覆盖后再切换")
+				}
+			}
 			rows = mergeDailyDigestRows(existing, rows)
 		}
 	}

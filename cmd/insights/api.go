@@ -754,7 +754,7 @@ func loadStaleProviderCache(config Config, provider Provider) (*CacheFile, bool)
 	if err != nil {
 		return nil, false
 	}
-	if cache.Version != CacheVersion ||
+	if !cache.currentCalendar() ||
 		cache.Provider != string(provider) ||
 		(cache.DataDir != "" && !sameDataDir(cache.DataDir, config.DataDir)) {
 		return nil, false
@@ -797,7 +797,7 @@ func reusableProviderCache(cache *CacheFile, provider Provider, force bool) (boo
 	if err != nil {
 		return false, err
 	}
-	return cache.Version == CacheVersion && cache.BashRulesHash == rulesHash, nil
+	return cache.currentCalendar() && cache.BashRulesHash == rulesHash, nil
 }
 
 func providerCachePoolKey(config Config) string {

@@ -186,7 +186,7 @@ func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAgg
 		var timestamp time.Time
 		hasTimestamp := record.Time > 0
 		if hasTimestamp {
-			timestamp = time.UnixMilli(record.Time).UTC()
+			timestamp = time.UnixMilli(record.Time)
 		}
 
 		// 会话头的字段就在行顶层（没有 data 包裹）。
@@ -198,7 +198,7 @@ func scanDSHRecords(r io.Reader, state *dshState, tf TimeFilter, agg *ProjectAgg
 				state.Project = head.Cwd
 			}
 			if state.StartedAt.IsZero() && head.CreatedAt > 0 {
-				state.StartedAt = time.UnixMilli(head.CreatedAt).UTC()
+				state.StartedAt = time.UnixMilli(head.CreatedAt)
 			}
 			// 子智能体会话带 parentSession：消息归并到父会话，工具调用记 sidechain。
 			if head.Type == "session/subagent" || head.Origin == "subagent" || head.DelegationDepth > 0 || head.IsSeeded {

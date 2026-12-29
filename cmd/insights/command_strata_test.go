@@ -73,8 +73,8 @@ func TestCollectCommandStrataUsesCachedStrata(t *testing.T) {
 	}
 
 	// 日期过滤应排除缓存外的日期。
-	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2026, 12, 24, 23, 59, 59, 0, time.UTC)
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	end := time.Date(2026, 12, 24, 23, 59, 59, 0, time.Local)
 	outdated := collectCommandStrata(TimeFilter{Start: &start, End: &end}, sources, cliCommandCompareFilter{})
 	if len(outdated) != 0 {
 		t.Fatalf("outdated rows=%+v, want none", outdated)

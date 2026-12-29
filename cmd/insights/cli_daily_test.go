@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // daily digest：行 schema、设备名、原子写、幂等全量快照。
 func TestDailyDigestRowsAndFile(t *testing.T) {
+	useDailyZone(t, time.UTC)
 	// 用 pi fixture 构建一个可用渠道缓存（cfg 指向临时目录）
 	dir := t.TempDir()
 	writePiFixture(t, dir)

@@ -91,6 +91,7 @@ func TestCollectCommandStrataAcrossProviders(t *testing.T) {
 	}
 	claudeCache := &CacheFile{
 		Version:  CacheVersion,
+		DayZone:  dailyZoneKey(),
 		Provider: string(ProviderClaude),
 		DailyProjectRuntime: map[string]map[string]ProjectFileAggregate{
 			dateIn:  {`E:\AI\Demo\`: claudeSnap},
@@ -99,6 +100,7 @@ func TestCollectCommandStrataAcrossProviders(t *testing.T) {
 	}
 	codexCache := &CacheFile{
 		Version:  CacheVersion,
+		DayZone:  dailyZoneKey(),
 		Provider: string(ProviderCodex),
 		DailyProjectRuntime: map[string]map[string]ProjectFileAggregate{
 			dateIn: {`e:/ai/demo/`: codexSnap},
@@ -252,6 +254,7 @@ func TestLoadCommandCompareSourcesGeneration(t *testing.T) {
 		Provider:      string(ProviderClaude),
 		DataDir:       "C:/data",
 		Version:       CacheVersion,
+		DayZone:       dailyZoneKey(),
 		BashRulesHash: "rules",
 		LastUpdate:    time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC),
 	}

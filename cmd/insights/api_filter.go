@@ -3,7 +3,6 @@ package main
 import (
 	"sort"
 	"strings"
-	"time"
 )
 
 func buildDashboardDataWithFilter(filter AnalysisFilter) (*DashboardData, string, error) {
@@ -388,10 +387,6 @@ func sumMatchingIntMap(items map[string]int, filter string) int {
 		}
 	}
 	return total
-}
-
-func parseDateOnly(value string) (time.Time, error) {
-	return time.Parse("2006-01-02", value)
 }
 
 func filterModels(data *DashboardData, model string) {

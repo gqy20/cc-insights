@@ -9,6 +9,10 @@ import (
 )
 
 func createOpenCodeFixtureDB(t *testing.T) string {
+	return createOpenCodeFixtureDBAt(t, time.Date(2026, 6, 15, 10, 0, 0, 0, time.Local))
+}
+
+func createOpenCodeFixtureDBAt(t *testing.T, base time.Time) string {
 	t.Helper()
 	dataDir := t.TempDir()
 	dbPath := openCodeDBPathForDataDir(dataDir)
@@ -31,7 +35,6 @@ time_created integer, time_updated integer)`,
 		}
 	}
 
-	base := time.Date(2026, 6, 15, 10, 0, 0, 0, time.Local)
 	project := `D:\work\oc-demo`
 	sub := `D:\work\oc-sub`
 	ms := func(t time.Time) string { return fmt.Sprintf("%d", t.UnixMilli()) }

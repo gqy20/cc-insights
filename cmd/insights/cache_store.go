@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // 索引与数据同一事务提交。清单还用于检测缺失块，不能把缺失当成零。
@@ -256,7 +255,7 @@ func loadBlocks(path string, q blockQuery) (*CacheFile, error) {
 		if q.all {
 			return true
 		}
-		t, err := time.Parse("2006-01-02", day)
+		t, err := parseDateOnly(day)
 		return err == nil && q.window.Contains(t)
 	}
 	h.DailyRuntime = map[string]ProjectFileAggregate{}
@@ -353,7 +352,7 @@ func (c *CacheFile) materialize(q blockQuery) (*CacheFile, error) {
 			loaded, err = loadBlocks(c.storePath, q)
 		}
 	}
-	if err == nil && (loaded.Provider != c.Provider || !sameDataDir(loaded.DataDir, c.DataDir) || loaded.BashRulesHash != c.BashRulesHash || loaded.Version != c.Version) {
+	if err == nil && (loaded.Provider != c.Provider || !sameDataDir(loaded.DataDir, c.DataDir) || loaded.BashRulesHash != c.BashRulesHash || loaded.Version != c.Version || loaded.DayZone != c.DayZone) {
 		return nil, fmt.Errorf("缓存来源已切换，请重新查询")
 	}
 	return loaded, err

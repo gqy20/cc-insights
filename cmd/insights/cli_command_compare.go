@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 // 命令分层对比的分层样本下限（与 rec 命令族诊断阈值一致）。
@@ -206,7 +205,7 @@ func collectCommandStrata(tf TimeFilter, sources []providerCommandCache, filter 
 		}
 		provider := string(source.Provider)
 		for date, projects := range source.Cache.DailyProjectRuntime {
-			day, err := time.Parse("2006-01-02", date)
+			day, err := parseDateOnly(date)
 			if err != nil || !rangeFilter.Contains(day) {
 				continue
 			}
@@ -331,7 +330,7 @@ func collectCachedCommandStrata(tf TimeFilter, sources []providerCommandCache, f
 		}
 		provider := string(source.Provider)
 		for date, strata := range source.Cache.CommandStrata {
-			day, err := time.Parse("2006-01-02", date)
+			day, err := parseDateOnly(date)
 			if err != nil || !rangeFilter.Contains(day) {
 				continue
 			}

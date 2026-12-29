@@ -414,7 +414,8 @@ func parseProjectRecordTimestamp(value string) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
-	return timestamp, true
+	// 与 UnixMilli 和日期筛选统一按设备本地日历分桶，保留原始时刻。
+	return timestamp.Local(), true
 }
 
 func hasTimeFilter(tf TimeFilter) bool {

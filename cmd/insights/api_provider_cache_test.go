@@ -19,6 +19,7 @@ func TestLoadStaleProviderCache(t *testing.T) {
 	}
 	cache := &CacheFile{
 		Version:       CacheVersion,
+		DayZone:       dailyZoneKey(),
 		Provider:      string(ProviderClaude),
 		DataDir:       config.DataDir,
 		BashRulesHash: rulesHash,

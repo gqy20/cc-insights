@@ -69,7 +69,11 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		return nil, fmt.Errorf("加载 Bash 规则失败: %w", err)
 	}
 
-	if previous != nil && (previous.Version != CacheVersion || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
+	var priorMessages int
+	if previous != nil && previous.Provider == string(provider) && sameDataDir(previous.DataDir, dataDir) {
+		priorMessages = previous.TotalMessages
+	}
+	if previous != nil && (!previous.currentCalendar() || previous.BashRulesHash != rulesHash || previous.Provider != string(provider) || !sameDataDir(previous.DataDir, dataDir)) {
 		previous = nil
 	}
 
@@ -78,10 +82,6 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		return nil, err
 	}
 	defer writer.close()
-	var priorMessages int
-	if previous != nil {
-		priorMessages = previous.TotalMessages
-	}
 	aggregate, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, previous, writer)
 	if err != nil {
 		return nil, fmt.Errorf("解析项目数据失败: %w", err)
@@ -109,6 +109,7 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 	// 创建缓存结构
 	cache := &CacheFile{
 		Version:       CacheVersion,
+		DayZone:       dailyZoneKey(),
 		Provider:      string(provider),
 		DataDir:       dataDir,
 		LastUpdate:    time.Now(),
@@ -193,28 +194,40 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 		cache.WeekdayStats[i] = aggregate.WeekdayStats.WeekdayData[i]
 	}
 
-	// 填充 DailyStats
-	for _, day := range aggregate.DailyActivityList {
+	// 跨午夜的用量事件或工具调用可能出现在没有助手消息的日期。
+	dates := make(map[string]bool, len(aggregate.DailyActivity))
+	for date := range aggregate.DailyActivity {
+		dates[date] = true
+	}
+	for date := range aggregate.DailyModelTokens {
+		dates[date] = true
+	}
+	for date, runtime := range aggregate.DailyRuntime {
+		if runtime != nil && len(runtime.ToolStats) > 0 {
+			dates[date] = true
+		}
+	}
+	for date := range dates {
 		sessionCount := 0
 		if sessionStats != nil && sessionStats.DailySessionMap != nil {
-			sessionCount = sessionStats.DailySessionMap[day.Date]
+			sessionCount = sessionStats.DailySessionMap[date]
 		}
 		// 当日工具调用数：从日级 runtime 快照的工具统计求和
 		toolCallCount := 0
-		if runtimeSnapshot, ok := aggregate.DailyRuntime[day.Date]; ok {
+		if runtimeSnapshot, ok := aggregate.DailyRuntime[date]; ok {
 			for _, toolStat := range runtimeSnapshot.ToolStats {
 				toolCallCount += toolStat.CallCount
 			}
 		}
-		cache.DailyStats[day.Date] = &DayAggregate{
-			Date:          day.Date,
-			MessageCount:  day.MessageCount,
+		cache.DailyStats[date] = &DayAggregate{
+			Date:          date,
+			MessageCount:  aggregate.DailyActivity[date],
 			SessionCount:  sessionCount,
 			ToolCallCount: toolCallCount,
-			HourlyCounts:  aggregate.DailyHourlyCounts[day.Date],
-			ProjectCounts: copyIntMap(aggregate.DailyProjectCounts[day.Date]),
-			ModelCounts:   copyIntMap(aggregate.DailyModelCounts[day.Date]),
-			ModelTokens:   copyIntMap(aggregate.DailyModelTokens[day.Date]),
+			HourlyCounts:  aggregate.DailyHourlyCounts[date],
+			ProjectCounts: copyIntMap(aggregate.DailyProjectCounts[date]),
+			ModelCounts:   copyIntMap(aggregate.DailyModelCounts[date]),
+			ModelTokens:   copyIntMap(aggregate.DailyModelTokens[date]),
 		}
 	}
 
@@ -807,7 +820,7 @@ func (cb *CacheBuilder) NeedsRebuild() bool {
 }
 
 func (cb *CacheBuilder) needsRebuild(cache *CacheFile) bool {
-	if cache == nil || cache.Version != CacheVersion {
+	if cache == nil || !cache.currentCalendar() {
 		return true
 	}
 	if cache.Provider != string(resolveProvider(cb.Provider, cb.DataDir)) {
@@ -1049,8 +1062,8 @@ func (cb *CacheBuilder) parseProjectFile(filePath string, cache *CacheFile, sess
 		}
 
 		// 解析时间戳
-		timestamp, err := time.Parse(time.RFC3339Nano, record.Timestamp)
-		if err != nil {
+		timestamp, ok := parseProjectRecordTimestamp(record.Timestamp)
+		if !ok {
 			continue
 		}
 

@@ -29,7 +29,7 @@ func NewTimeFilterFromPreset(preset RangePreset) TimeFilter {
 	// 终点若取今天 00:00，当天进行中的会话会被整段排除——实测表现为
 	// 24h 的结果集反而大于 30d，Desktop/CLI 的当日活跃数据永远查不到。
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	endOfToday := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
+	endOfToday := today.AddDate(0, 0, 1).Add(-time.Nanosecond)
 	var start time.Time
 
 	switch preset {
@@ -70,19 +70,22 @@ func NewTimeFilterFromPreset(preset RangePreset) TimeFilter {
 	}
 }
 
+func parseDateOnly(value string) (time.Time, error) {
+	return time.ParseInLocation(time.DateOnly, value, time.Local)
+}
+
 // NewTimeFilterCustom 创建自定义时间过滤器
 func NewTimeFilterCustom(start, end string) (TimeFilter, error) {
-	layout := "2006-01-02"
-	s, err := time.Parse(layout, start)
+	s, err := parseDateOnly(start)
 	if err != nil {
 		return TimeFilter{}, err
 	}
-	e, err := time.Parse(layout, end)
+	e, err := parseDateOnly(end)
 	if err != nil {
 		return TimeFilter{}, err
 	}
 	// 设置结束时间为当天的 23:59:59
-	e = time.Date(e.Year(), e.Month(), e.Day(), 23, 59, 59, 0, time.Local)
+	e = e.AddDate(0, 0, 1).Add(-time.Nanosecond)
 
 	return TimeFilter{
 		Start: &s,
@@ -132,7 +135,7 @@ func FilterDailyActivity(activity []DailyActivity, tf TimeFilter) []DailyActivit
 
 	result := make([]DailyActivity, 0)
 	for _, day := range activity {
-		t, err := time.Parse("2006-01-02", day.Date)
+		t, err := parseDateOnly(day.Date)
 		if err != nil {
 			continue
 		}

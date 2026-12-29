@@ -43,10 +43,22 @@ import (
 // 4.39 DSH 排除 seeded 子会话复制的父历史。
 // 4.40 Codex 按会话累计用量过滤重复 token_count，续解析保留最近累计值。
 // 4.41 各渠道分离常驻进程耗时，按 shell 结束语句判断搜索无匹配。
-const CacheVersion = "4.41"
+// 4.42 各渠道统一按本地自然日和小时聚合，保留仅有用量或工具的日期。
+const CacheVersion = "4.42"
+
+// Windows 的 time.Local 名称可能只是 Local，附加冬夏时区，避免切换设备时复用旧分桶。
+func dailyZoneKey() string {
+	jan := time.Date(2026, 1, 1, 12, 0, 0, 0, time.Local)
+	return "local-v1/" + time.Local.String() + "/" + jan.Format("MST-07:00") + "/" + jan.AddDate(0, 6, 0).Format("MST-07:00")
+}
+
+func (cf *CacheFile) currentCalendar() bool {
+	return cf.Version == CacheVersion && cf.DayZone == dailyZoneKey()
+}
 
 // CacheFile 缓存文件结构
 type CacheFile struct {
+	DayZone       string
 	fileIndex     map[string][2]int64
 	sources       []*CacheFile
 	storePath     string
@@ -310,6 +322,7 @@ func (cf *CacheFile) IsExpired(dataLastModified time.Time) bool {
 func (cf *CacheFile) QueryByTimeRange(start, end time.Time) *CacheFile {
 	result := &CacheFile{
 		Version:    cf.Version,
+		DayZone:    cf.DayZone,
 		Provider:   cf.Provider,
 		LastUpdate: cf.LastUpdate,
 		BuildID:    cf.BuildID,
@@ -338,7 +351,7 @@ func (cf *CacheFile) QueryByTimeRange(start, end time.Time) *CacheFile {
 
 	// 遍历每日统计，过滤时间范围
 	for date, dayStats := range cf.DailyStats {
-		dateParsed, err := time.Parse("2006-01-02", date)
+		dateParsed, err := parseDateOnly(date)
 		if err != nil {
 			continue
 		}

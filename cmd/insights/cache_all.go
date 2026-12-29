@@ -50,6 +50,7 @@ func mergeCacheFiles(dst, src *CacheFile) *CacheFile {
 	if dst == nil {
 		out := &CacheFile{
 			Version:             src.Version,
+			DayZone:             src.DayZone,
 			Provider:            src.Provider,
 			BashRulesHash:       src.BashRulesHash,
 			LastUpdate:          src.LastUpdate,

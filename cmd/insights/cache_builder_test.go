@@ -106,7 +106,7 @@ func TestCacheBuilderBuildFullCacheDailyProjectAndModelCounts(t *testing.T) {
 		t.Fatalf("DailyStats did not retain project/model counts: %+v", cache.DailyStats)
 	}
 
-	start, err := time.Parse("2006-01-02", queryDate)
+	start, err := parseDateOnly(queryDate)
 	if err != nil {
 		t.Fatalf("Parse query date failed: %v", err)
 	}
@@ -208,8 +208,8 @@ func TestCacheQueryByTimeRangeScopesRuntimeAnalysis(t *testing.T) {
 		t.Fatalf("Create projects dir failed: %v", err)
 	}
 
-	oldTime := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
-	newTime := time.Date(2026, 1, 2, 11, 0, 0, 0, time.UTC)
+	oldTime := time.Date(2026, 1, 1, 10, 0, 0, 0, time.Local)
+	newTime := time.Date(2026, 1, 2, 11, 0, 0, 0, time.Local)
 	content := toolUseRecordWithInput("/tmp/runtime-project", "old-session", oldTime, "old-call", "Bash", "old-model", false, "", `{"command":"go test ./..."}`) + "\n" +
 		toolResultRecord("/tmp/runtime-project", "old-session", oldTime.Add(time.Second), "old-call", "ok") + "\n" +
 		toolUseRecordWithInput("/tmp/runtime-project", "new-session", newTime, "new-call", "mcp__crawl__extract_url", "new-model", false, "", `{"url":"https://example.com"}`) + "\n" +
@@ -228,8 +228,8 @@ func TestCacheQueryByTimeRangeScopesRuntimeAnalysis(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadCacheFile() failed: %v", err)
 	}
-	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.Local)
+	end := time.Date(2026, 1, 3, 0, 0, 0, 0, time.Local)
 	result := cache.QueryByTimeRange(start, end)
 
 	if result.ToolAnalysis == nil || result.ToolAnalysis.TotalCalls != 1 {
@@ -408,6 +408,7 @@ func TestCacheBuilderNeedsRebuild(t *testing.T) {
 			}
 			cache := &CacheFile{
 				Version:       CacheVersion,
+				DayZone:       dailyZoneKey(),
 				Provider:      string(ProviderClaude),
 				LastUpdate:    tt.cacheLastUpdate,
 				BashRulesHash: rulesHash,
@@ -692,6 +693,7 @@ func TestRefreshCacheForConfigUsesFreshCacheDespiteLock(t *testing.T) {
 	}
 	cache := &CacheFile{
 		Version:       CacheVersion,
+		DayZone:       dailyZoneKey(),
 		Provider:      string(ProviderClaude),
 		LastUpdate:    time.Now(),
 		BashRulesHash: rulesHash,

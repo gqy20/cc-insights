@@ -438,8 +438,8 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cache.Version != CacheVersion {
-		return nil, fmt.Errorf("缓存版本 %s != %s", cache.Version, CacheVersion)
+	if !cache.currentCalendar() {
+		return nil, fmt.Errorf("缓存版本或时区不匹配，需要重建")
 	}
 	if cache.Provider != string(resolveProvider(cfg.Provider, cfg.DataDir)) {
 		return nil, fmt.Errorf("缓存 provider %s != %s", cache.Provider, cfg.Provider)

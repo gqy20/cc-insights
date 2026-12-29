@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -172,7 +173,7 @@ func TestDSHSeededHistory(t *testing.T) {
 	parseDSHSessionFileAggregate(path, TimeFilter{}, agg)
 	agg.finalize()
 	stat := agg.SessionStatsMap["parent"]
-	if stat == nil || stat.UserMessageCount != 1 || stat.AssistantMessageCount != 1 || stat.Title != "" || stat.Outcome == "forked" || stat.StartedAt != "2026-07-03T10:00:10Z" {
+	if stat == nil || stat.UserMessageCount != 1 || stat.AssistantMessageCount != 1 || stat.Title != "" || stat.Outcome == "forked" || stat.StartedAt != time.UnixMilli(1783072810000).Format(time.RFC3339) {
 		t.Errorf("parent stats: %+v", stat)
 	}
 	if len(agg.ModelUsage) != 1 || agg.ModelUsage["local"] == nil || agg.ModelUsage["local"].Tokens != 42 {
@@ -217,7 +218,7 @@ func TestDSHSeedCacheUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, version := range []string{"4.37", "4.38", "4.39", "4.40", CacheVersion} {
+	for _, version := range []string{"4.37", "4.38", "4.39", "4.40", "4.41", CacheVersion} {
 		cache.Version = version
 		cache, err = builder.buildFullCache(cache)
 		if err != nil {

@@ -10,6 +10,10 @@ import (
 )
 
 func createZCodeFixtureDB(t *testing.T) string {
+	return createZCodeFixtureDBAt(t, time.Date(2026, 6, 15, 10, 0, 0, 0, time.Local))
+}
+
+func createZCodeFixtureDBAt(t *testing.T, base time.Time) string {
 	t.Helper()
 	dataDir := t.TempDir()
 	dbPath := zcodeDBPathForDataDir(dataDir)
@@ -42,7 +46,6 @@ tool_name text, status text, error_type text, exit_code integer, destructive int
 	}
 
 	// fixture 日期固定 2026-06-15：主会话 + 子代理会话（parent_id 归并）。
-	base := time.Date(2026, 6, 15, 10, 0, 0, 0, time.Local)
 	project := `D:\work\zcode-demo`
 	sub := `D:\work\zcode-sub`
 	ms := func(t time.Time) string { return fmt.Sprintf("%d", t.UnixMilli()) }
