@@ -42,20 +42,8 @@ import (
 // 4.38 SQLite 分块，沿用 4.37 文件级统计口径。
 // 4.39 DSH 排除 seeded 子会话复制的父历史。
 // 4.40 Codex 按会话累计用量过滤重复 token_count，续解析保留最近累计值。
-const CacheVersion = "4.40"
-
-func canReuseFileStats(provider Provider, version string) bool {
-	switch version {
-	case CacheVersion:
-		return true
-	case "4.39":
-		return provider != ProviderCodex
-	case "4.37", "4.38":
-		return provider != ProviderCodex && provider != ProviderDsh
-	default:
-		return false
-	}
-}
+// 4.41 各渠道分离常驻进程耗时，按 shell 结束语句判断搜索无匹配。
+const CacheVersion = "4.41"
 
 // CacheFile 缓存文件结构
 type CacheFile struct {

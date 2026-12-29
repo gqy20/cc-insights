@@ -582,7 +582,7 @@ func recordCodexExecCommandEnd(raw json.RawMessage, state *codexSessionState, ti
 	}
 	failed := strings.EqualFold(payload.Status, "failed") || (payload.ExitCode != nil && *payload.ExitCode != 0)
 	classification := toolFailureClassification{}
-	if failed && (payload.ExitCode == nil || strings.TrimSpace(payload.Stderr) != "" || !rgNoMatch(pending.pendingToolCall, payload.ExitCode, payload.Stdout)) {
+	if failed && (payload.ExitCode == nil || strings.TrimSpace(payload.Stderr) != "" || !searchNoMatch(pending.pendingToolCall, payload.ExitCode, payload.Stdout)) {
 		classification = newFailureClassification("command_failed", "bash", "exit_code")
 	}
 	text := strings.TrimSpace(payload.Stderr + "\n" + payload.Stdout)
@@ -692,18 +692,23 @@ func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionSta
 			cmds = append(cmds, cmd)
 		}
 	}
-	command := strings.Join(cmds, " ; ")
-	if command == "" {
-		command = strings.Join(item.Command, " ")
-		if n := len(item.Command); n >= 3 {
-			shell := strings.TrimSuffix(strings.ToLower(filepath.Base(item.Command[0])), ".exe")
-			switch shell {
-			case "pwsh", "powershell", "bash", "sh", "zsh", "cmd":
-				switch strings.ToLower(item.Command[n-2]) {
-				case "-command", "-c", "-lc", "/c":
-					command = item.Command[n-1]
-				}
+	// parsed_cmd 会丢失 &&、管道和引号。能拿到 shell 原文时以原文为准。
+	command := ""
+	if n := len(item.Command); n >= 3 {
+		shell := strings.TrimSuffix(strings.ToLower(filepath.Base(item.Command[0])), ".exe")
+		switch shell {
+		case "pwsh", "powershell", "bash", "sh", "zsh", "cmd":
+			switch strings.ToLower(item.Command[n-2]) {
+			case "-command", "-c", "-lc", "/c":
+				command = item.Command[n-1]
 			}
+		}
+	}
+	if command == "" {
+		if len(item.Command) > 0 {
+			command = shellArgvText(item.Command)
+		} else {
+			command = strings.Join(cmds, " ; ")
 		}
 	}
 	var input json.RawMessage
@@ -726,9 +731,10 @@ func recordCodexItemCommandExecution(raw json.RawMessage, state *codexSessionSta
 	if pending == nil {
 		return
 	}
+	pending.UnknownOperators = len(item.Command) == 0 && len(cmds) > 1
 	failed := strings.EqualFold(item.Status, "failed") || (item.ExitCode != nil && *item.ExitCode != 0)
 	classification := toolFailureClassification{}
-	if failed && (item.ExitCode == nil || !rgNoMatch(pending.pendingToolCall, item.ExitCode, item.AggregatedOutput)) {
+	if failed && (item.ExitCode == nil || !searchNoMatch(pending.pendingToolCall, item.ExitCode, item.AggregatedOutput)) {
 		if item.ExitCode != nil && *item.ExitCode != 0 {
 			classification = newFailureClassification("command_failed", "bash", "exit_code_"+strconv.Itoa(*item.ExitCode))
 			classification.Basis = "exit_code"
@@ -1317,7 +1323,7 @@ func codexToolInputRaw(arguments, input json.RawMessage) json.RawMessage {
 }
 
 func codexWeakClassification(pending *codexPendingTool) toolFailureClassification {
-	if pending == nil || !pending.WeakFailed || rgNoMatch(pending.pendingToolCall, nil, pending.WeakPreview) {
+	if pending == nil || !pending.WeakFailed || searchNoMatch(pending.pendingToolCall, nil, pending.WeakPreview) {
 		return toolFailureClassification{}
 	}
 	// 弱结果只有输出文本可判：关键词命中是未确认信号，降级为疑似，

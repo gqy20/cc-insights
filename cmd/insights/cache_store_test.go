@@ -84,7 +84,7 @@ func TestIndexedMigrationRepairAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	h, err := loadCacheHeader(legacy)
-	if err != nil || h.BuildStats.ReusedFiles != 2 || h.TotalMessages != original.TotalMessages {
+	if err != nil || h.BuildStats.ParsedFiles != 2 || h.BuildStats.ReusedFiles != 0 || h.TotalMessages != original.TotalMessages {
 		t.Fatal("migration", err)
 	}
 	writer, err := beginBlocks(legacy)

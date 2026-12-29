@@ -952,21 +952,23 @@ func recomputeCostTotals(cost *CostAnalysisData) {
 }
 
 func recomputeToolPerformanceTotals(tp *ToolPerformanceData) {
-	totalCalls := 0
-	totalErrors := 0
-	totalDuration := int64(0)
+	tp.TotalPairedCalls, tp.TotalErrors = 0, 0
+	tp.ResidentCount, tp.ResidentDurationMs = 0, 0
+	tp.OverallErrorRate, tp.OverallAvgDuration = 0, 0
+	var totalDuration int64
 	for _, item := range tp.ByCategory {
-		totalCalls += item.CallCount
-		totalErrors += item.ErrorCount
+		tp.TotalPairedCalls += item.CallCount - item.MissingCount
+		tp.TotalErrors += item.ErrorCount
+		tp.ResidentCount += item.ResidentCount
+		tp.ResidentDurationMs += item.ResidentDurationMs
 		totalDuration += item.TotalDurationMs
 	}
-	if totalCalls == 0 {
-		return
+	if tp.TotalPairedCalls > 0 {
+		tp.OverallErrorRate = float64(tp.TotalErrors) / float64(tp.TotalPairedCalls) * 100
 	}
-	tp.TotalPairedCalls = totalCalls
-	tp.TotalErrors = totalErrors
-	tp.OverallErrorRate = float64(totalErrors) / float64(totalCalls) * 100
-	tp.OverallAvgDuration = float64(totalDuration) / float64(totalCalls)
+	if timed := tp.TotalPairedCalls - tp.ResidentCount; timed > 0 {
+		tp.OverallAvgDuration = float64(totalDuration) / float64(timed)
+	}
 }
 
 func sumFailureReasons(items []FailureReasonStat) int {

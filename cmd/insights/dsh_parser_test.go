@@ -217,13 +217,13 @@ func TestDSHSeedCacheUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, version := range []string{"4.37", "4.38", "4.39", CacheVersion} {
+	for _, version := range []string{"4.37", "4.38", "4.39", "4.40", CacheVersion} {
 		cache.Version = version
 		cache, err = builder.buildFullCache(cache)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (cache.BuildStats.ReusedFiles == 1) != (version == "4.39" || version == CacheVersion) {
+		if (cache.BuildStats.ReusedFiles == 1) != (version == CacheVersion) {
 			t.Fatalf("DSH upgrade from %s: %+v", version, cache.BuildStats)
 		}
 	}

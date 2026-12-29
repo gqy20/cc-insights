@@ -604,6 +604,8 @@ func mergeProjectAggregate(dst, src *ProjectAggregate) {
 		dstStat.SuccessCount += stat.SuccessCount
 		dstStat.ErrorCount += stat.ErrorCount
 		dstStat.MissingCount += stat.MissingCount
+		dstStat.ResidentCount += stat.ResidentCount
+		dstStat.ResidentDurationMs += stat.ResidentDurationMs
 		dstStat.TotalDurationMs += stat.TotalDurationMs
 		if stat.MinDurationMs < dstStat.MinDurationMs {
 			dstStat.MinDurationMs = stat.MinDurationMs

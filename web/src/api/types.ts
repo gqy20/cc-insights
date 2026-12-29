@@ -179,6 +179,7 @@ export interface FileAnalysisData {
   [key: string]: unknown
 }
 export interface ToolPerfCategoryItem {
+  resident_count?: number
   category: string
   base_tool?: string
   call_count: number
@@ -189,6 +190,8 @@ export interface ToolPerfCategoryItem {
   error_rate?: number
 }
 export interface ToolPerformanceData {
+  resident_count?: number
+  resident_duration_ms?: number
   total_paired_calls?: number
   total_errors?: number
   overall_error_rate?: number

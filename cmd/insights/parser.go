@@ -83,7 +83,7 @@ func parseToolResults(record ProjectRecord, timestamp time.Time, projectName str
 		dailySessionAgg := ensureDailySessionRuntimeAggregate(agg, dateKey, call.SessionID)
 
 		classification := classifyToolResult(call.Tool, content)
-		if content.IsError && rgNoMatch(call, nil, toolResultText(content.Content)) {
+		if content.IsError && searchNoMatch(call, nil, toolResultText(content.Content)) {
 			classification = toolFailureClassification{}
 		}
 		preview := toolResultPreview(content.Content)
@@ -1296,7 +1296,11 @@ func recordToolPerformanceLocked(agg *ProjectAggregate, call pendingToolCall, du
 		stat.SuccessCount++
 	}
 
-	if durationMs >= 0 {
+	resident := !isMissing && residentProcess(call, durationMs)
+	if resident {
+		stat.ResidentCount++
+		stat.ResidentDurationMs += durationMs
+	} else if durationMs >= 0 {
 		stat.TotalDurationMs += durationMs
 		if durationMs < stat.MinDurationMs {
 			stat.MinDurationMs = durationMs
@@ -1316,7 +1320,7 @@ func recordToolPerformanceLocked(agg *ProjectAggregate, call pendingToolCall, du
 	}
 
 	// Maintain global slowest-calls Top-N (only for paired calls with valid duration)
-	if durationMs >= 0 && !isMissing {
+	if durationMs >= 0 && !isMissing && !resident {
 		recordSlowCallLocked(agg, call, baseTool, categoryKey, durationMs, isError, resultSize)
 	}
 }

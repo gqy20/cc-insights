@@ -347,7 +347,8 @@ from part where json_extract(data, '$.type') = 'tool'`)
 			// 新版把非零退出码的 Bash 仍标成 completed（tool_usage.exit_code 非 0），
 			// 需按结构化 exit_code 记为确认失败，否则命令失败率被低估。
 			classification := toolFailureClassification{}
-			if usage.ErrorType != "" || (usage.ExitCode.Valid && usage.ExitCode.Int64 != 0) {
+			code := int(usage.ExitCode.Int64)
+			if usage.ErrorType != "" || (usage.ExitCode.Valid && code != 0 && (part.State.Error != "" || !searchNoMatch(call, &code, part.State.Output))) {
 				classification = classifyZCodeToolError(call.Tool, firstNonEmpty(part.State.Error, part.State.Output), usage)
 			}
 			preview := previewString(part.State.Output, 240)

@@ -338,7 +338,7 @@ func recordDSHToolResult(agg *ProjectAggregate, state *dshState, result dshToolR
 		classification = classifyDSHToolError(pending.Tool, result.Error, text)
 		text = firstNonEmpty(text, result.Error.Message, result.Error.Code, result.Error.Name)
 	} else if code != nil && *code != 0 && pending.Tool == "Bash" {
-		if !rgNoMatch(pending.pendingToolCall, code, text) {
+		if !searchNoMatch(pending.pendingToolCall, code, text) {
 			classification = newFailureClassification("command_failed", "bash", "exit_code_"+strconv.Itoa(*code))
 			classification.Basis = "exit_code"
 		}

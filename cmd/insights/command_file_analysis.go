@@ -60,16 +60,6 @@ func shellBody(command string) string {
 var quotedShellText = regexp.MustCompile(`'[^']*'|"(?:\\.|[^"\\])*"`)
 var rgExitOne = regexp.MustCompile(`(?i)^(?:exit code:?|exit status|process exited with code) 1$`)
 
-func rgNoMatch(call pendingToolCall, code *int, output string) bool {
-	if call.CompoundCommand || (!strings.EqualFold(call.CommandName, "rg") && !strings.EqualFold(call.CommandName, "rg.exe")) {
-		return false
-	}
-	if code == nil {
-		return rgExitOne.MatchString(strings.TrimSpace(output))
-	}
-	return *code == 1 && strings.TrimSpace(output) == ""
-}
-
 // extractShellSegments 从完整命令字符串中提取所有可执行段。
 // 处理多行（只取第一个非空非注释行）、注释跳过、&&/; 链式分割。
 // 返回的每个元素都是经过 trim 的独立命令段。
@@ -96,18 +86,7 @@ func extractShellSegments(command string) []string {
 func recordStructuredToolInputLocked(agg *ProjectAggregate, call *pendingToolCall) {
 	switch call.Tool {
 	case "Bash", "exec_command":
-		var input struct {
-			Command string `json:"command"`
-			Cmd     string `json:"cmd"`
-		}
-		if err := json.Unmarshal(call.Input, &input); err != nil {
-			return
-		}
-		command := firstNonEmpty(input.Command, input.Cmd)
-		if strings.TrimSpace(command) == "" {
-			return
-		}
-		command = shellBody(command)
+		command := shellCommand(*call)
 		segments := extractShellSegments(command)
 		if len(segments) == 0 {
 			return

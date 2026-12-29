@@ -97,6 +97,9 @@ func buildCLIRecommendationReport(data *DashboardData, opts cliOptions) cliRecom
 	report.TotalFindings = len(findings)
 	report.ByCategory = countFindingsByCategory(findings)
 	report.Insights = buildRecommendationInsights(report)
+	if perf := data.ToolPerformance; perf != nil && perf.ResidentCount > 0 && (report.FilterID == "" || strings.HasPrefix(report.FilterID, "performance")) {
+		report.Insights = append(report.Insights, fmt.Sprintf("已单列 %d 次常驻进程，运行时间合计 %s，不计入工具耗时均值和慢调用排名。", perf.ResidentCount, formatDurationMs(perf.ResidentDurationMs)))
+	}
 	return report
 }
 
@@ -1653,7 +1656,7 @@ func topInteractiveSlowCall(items []ToolSlowCallItem) (ToolSlowCallItem, bool) {
 
 func isInteractiveTool(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "exitplanmode", "askuserquestion", "todowrite":
+	case "exitplanmode", "askuserquestion", "ask_user_question", "todowrite":
 		return true
 	default:
 		return false

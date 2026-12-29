@@ -162,6 +162,16 @@ func TestResolveCLICommandRecognizesRec(t *testing.T) {
 	}
 }
 
+func TestDSHQuestionWaitIsInteractive(t *testing.T) {
+	data := &DashboardData{ToolPerformance: &ToolPerformanceData{
+		ByCategory:   []ToolPerfCategoryItem{{BaseTool: "ask_user_question", TotalDurationMs: 900000}},
+		SlowestCalls: []ToolSlowCallItem{{Tool: "ask_user_question", DurationMs: 900000}},
+	}}
+	if got := buildPerformanceDiagnostics(data); len(got) != 1 || got[0].ID != "workflow.interactive_tool.long_wait" {
+		t.Fatalf("unexpected diagnostics: %+v", got)
+	}
+}
+
 func TestPerformanceDiagnosticExamplesMatchTool(t *testing.T) {
 	data := &DashboardData{
 		FailureAnalysis: &FailureAnalysisData{

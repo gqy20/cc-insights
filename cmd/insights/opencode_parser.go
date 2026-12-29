@@ -530,8 +530,10 @@ func recordOpenCodeToolPart(agg *ProjectAggregate, idx *openCodeIndex, p *openCo
 		classification.Basis = "status"
 	} else if tool == "Bash" && p.State.Metadata.Exit != nil && *p.State.Metadata.Exit != 0 {
 		// opencode 的非零退出码可能仍是 status=completed，退出码在 state.metadata.exit。
-		classification = newFailureClassification("command_failed", "bash", fmt.Sprintf("exit_code_%d", *p.State.Metadata.Exit))
-		classification.Basis = "metadata_exit"
+		if !searchNoMatch(call, p.State.Metadata.Exit, text) {
+			classification = newFailureClassification("command_failed", "bash", fmt.Sprintf("exit_code_%d", *p.State.Metadata.Exit))
+			classification.Basis = "metadata_exit"
+		}
 	} else if text != "" {
 		classification = classifyToolResult(tool, AssistantContent{
 			Type:    "tool_result",

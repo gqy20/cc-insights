@@ -928,17 +928,19 @@ func (agg *ProjectAggregate) finalizeToolPerformance() {
 
 	for key, stat := range agg.ToolPerfStats {
 		item := ToolPerfCategoryItem{
-			Category:        formatCategoryDisplayFromKey(key),
-			CallCount:       stat.CallCount,
-			SuccessCount:    stat.SuccessCount,
-			ErrorCount:      stat.ErrorCount,
-			MissingCount:    stat.MissingCount,
-			TotalDurationMs: stat.TotalDurationMs,
-			MinDurationMs:   stat.MinDurationMs,
-			MaxDurationMs:   stat.MaxDurationMs,
-			TotalResultSize: stat.TotalResultSize,
-			EmptyResults:    stat.EmptyResults,
-			SampleInput:     stat.SampleInput,
+			Category:           formatCategoryDisplayFromKey(key),
+			CallCount:          stat.CallCount,
+			SuccessCount:       stat.SuccessCount,
+			ErrorCount:         stat.ErrorCount,
+			MissingCount:       stat.MissingCount,
+			TotalDurationMs:    stat.TotalDurationMs,
+			ResidentCount:      stat.ResidentCount,
+			ResidentDurationMs: stat.ResidentDurationMs,
+			MinDurationMs:      stat.MinDurationMs,
+			MaxDurationMs:      stat.MaxDurationMs,
+			TotalResultSize:    stat.TotalResultSize,
+			EmptyResults:       stat.EmptyResults,
+			SampleInput:        stat.SampleInput,
 		}
 
 		// Split key into baseTool and subKey
@@ -957,7 +959,9 @@ func (agg *ProjectAggregate) finalizeToolPerformance() {
 		// Derived metrics
 		if item.CallCount > 0 {
 			item.ErrorRate = float64(item.ErrorCount) / float64(item.CallCount) * 100
-			item.AvgDurationMs = float64(item.TotalDurationMs) / float64(item.CallCount)
+			if timed := item.CallCount - item.MissingCount - item.ResidentCount; timed > 0 {
+				item.AvgDurationMs = float64(item.TotalDurationMs) / float64(timed)
+			}
 			item.AvgResultSize = float64(item.TotalResultSize) / float64(item.CallCount)
 		}
 
@@ -969,6 +973,8 @@ func (agg *ProjectAggregate) finalizeToolPerformance() {
 		}
 		totalErrors += stat.ErrorCount
 		grandDuration += stat.TotalDurationMs
+		out.ResidentCount += stat.ResidentCount
+		out.ResidentDurationMs += stat.ResidentDurationMs
 	}
 
 	// Phase 2: 每组内按 TotalDurationMs 降序排列，应用配额截断
@@ -1004,8 +1010,8 @@ func (agg *ProjectAggregate) finalizeToolPerformance() {
 	if totalPaired > 0 {
 		out.OverallErrorRate = float64(totalErrors) / float64(totalPaired) * 100
 	}
-	if totalPaired > 0 {
-		out.OverallAvgDuration = float64(grandDuration) / float64(totalPaired)
+	if timed := totalPaired - out.ResidentCount; timed > 0 {
+		out.OverallAvgDuration = float64(grandDuration) / float64(timed)
 	}
 
 	agg.ToolPerformance = out

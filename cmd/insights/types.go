@@ -1078,6 +1078,8 @@ type TaskRaw struct {
 
 // ToolPerformanceData 工具性能与质量分析结果（输出格式）
 type ToolPerformanceData struct {
+	ResidentCount       int                               `json:"resident_count,omitempty"`
+	ResidentDurationMs  int64                             `json:"resident_duration_ms,omitempty"`
 	TotalPairedCalls    int                               `json:"total_paired_calls"`
 	TotalErrors         int                               `json:"total_errors"`
 	OverallErrorRate    float64                           `json:"overall_error_rate"`
@@ -1096,22 +1098,24 @@ type ToolPerformanceData struct {
 
 // ToolPerfCategoryItem 单个细分类别的工具性能统计
 type ToolPerfCategoryItem struct {
-	Category        string  `json:"category"`          // "Bash:git", "Read:/path", "mcp__jina__web_search"
-	BaseTool        string  `json:"base_tool"`         // "Bash", "Read", "mcp__jina__web_search"
-	SubKey          string  `json:"sub_key,omitempty"` // "git", "/path/to/file", ""
-	CallCount       int     `json:"call_count"`
-	SuccessCount    int     `json:"success_count"`
-	ErrorCount      int     `json:"error_count"`
-	MissingCount    int     `json:"missing_count"`
-	ErrorRate       float64 `json:"error_rate"`
-	TotalDurationMs int64   `json:"total_duration_ms"`
-	AvgDurationMs   float64 `json:"avg_duration_ms"`
-	MinDurationMs   int64   `json:"min_duration_ms"`
-	MaxDurationMs   int64   `json:"max_duration_ms"`
-	TotalResultSize int64   `json:"total_result_size"`
-	AvgResultSize   float64 `json:"avg_result_size"`
-	EmptyResults    int     `json:"empty_results"`
-	SampleInput     string  `json:"sample_input,omitempty"`
+	ResidentCount      int     `json:"resident_count,omitempty"`
+	ResidentDurationMs int64   `json:"resident_duration_ms,omitempty"`
+	Category           string  `json:"category"`          // "Bash:git", "Read:/path", "mcp__jina__web_search"
+	BaseTool           string  `json:"base_tool"`         // "Bash", "Read", "mcp__jina__web_search"
+	SubKey             string  `json:"sub_key,omitempty"` // "git", "/path/to/file", ""
+	CallCount          int     `json:"call_count"`
+	SuccessCount       int     `json:"success_count"`
+	ErrorCount         int     `json:"error_count"`
+	MissingCount       int     `json:"missing_count"`
+	ErrorRate          float64 `json:"error_rate"`
+	TotalDurationMs    int64   `json:"total_duration_ms"`
+	AvgDurationMs      float64 `json:"avg_duration_ms"`
+	MinDurationMs      int64   `json:"min_duration_ms"`
+	MaxDurationMs      int64   `json:"max_duration_ms"`
+	TotalResultSize    int64   `json:"total_result_size"`
+	AvgResultSize      float64 `json:"avg_result_size"`
+	EmptyResults       int     `json:"empty_results"`
+	SampleInput        string  `json:"sample_input,omitempty"`
 }
 
 // ToolSlowCallItem 最慢的单次工具调用记录
@@ -1151,16 +1155,18 @@ type QualityBucketItem struct {
 // ToolPerfAgg 中间聚合：按细分类别的工具性能统计
 // key = category, e.g. "Bash\x00git" or "Read\x00/path/to/file" or "mcp__jina__web_search\x00"
 type ToolPerfAgg struct {
-	CallCount       int
-	SuccessCount    int
-	ErrorCount      int
-	MissingCount    int
-	TotalDurationMs int64
-	MinDurationMs   int64 // 初始化为 math.MaxInt64，首条有效数据时更新
-	MaxDurationMs   int64
-	TotalResultSize int64
-	EmptyResults    int
-	SampleInput     string
+	ResidentCount      int   `json:"resident_count,omitempty"`
+	ResidentDurationMs int64 `json:"resident_duration_ms,omitempty"`
+	CallCount          int
+	SuccessCount       int
+	ErrorCount         int
+	MissingCount       int
+	TotalDurationMs    int64
+	MinDurationMs      int64 // 初始化为 math.MaxInt64，首条有效数据时更新
+	MaxDurationMs      int64
+	TotalResultSize    int64
+	EmptyResults       int
+	SampleInput        string
 }
 
 // WorkHoursStats 工作时段统计
@@ -1402,20 +1408,21 @@ type DebugFileInfo struct {
 }
 
 type pendingToolCall struct {
-	ID              string
-	Tool            string
-	Model           string
-	Project         string
-	SessionID       string
-	AgentID         string
-	IsSidechain     bool
-	Timestamp       time.Time
-	Input           json.RawMessage
-	CommandName     string
-	FileOpKey       string
-	SkillName       string
-	SkillArgsLength int
-	ChainSkills     []string
-	CompoundCommand bool
-	ChainCommands   []string // Bash && 链中所有去重的命令名
+	ID               string
+	Tool             string
+	Model            string
+	Project          string
+	SessionID        string
+	AgentID          string
+	IsSidechain      bool
+	Timestamp        time.Time
+	Input            json.RawMessage
+	CommandName      string
+	FileOpKey        string
+	SkillName        string
+	SkillArgsLength  int
+	ChainSkills      []string
+	CompoundCommand  bool
+	UnknownOperators bool     // 只有分段命令，无法判断原始连接符
+	ChainCommands    []string // Bash && 链中所有去重的命令名
 }

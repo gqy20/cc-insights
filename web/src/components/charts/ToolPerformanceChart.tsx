@@ -31,7 +31,9 @@ export function ToolPerformanceChart({
     .slice(0, 12)
   const has = rows.length > 0
   const overallRate = data?.overall_error_rate ?? 0
-  const slowest = rows.slice().sort((a, b) => (b.avg_duration_ms ?? 0) - (a.avg_duration_ms ?? 0))[0]
+  const slowest = rows
+    .filter((row) => row.call_count > (row.resident_count ?? 0) + (row.missing_count ?? 0))
+    .sort((a, b) => (b.avg_duration_ms ?? 0) - (a.avg_duration_ms ?? 0))[0]
 
   return (
     <ChartCard
@@ -48,6 +50,9 @@ export function ToolPerformanceChart({
               </>
             )}
             。
+            {!!data?.resident_count && (
+              <>平均耗时已排除 {data.resident_count} 次常驻进程，合计运行 {((data.resident_duration_ms ?? 0) / 60000).toFixed(1)} 分钟。</>
+            )}
           </>
         ) : loading ? (
           '加载中…'

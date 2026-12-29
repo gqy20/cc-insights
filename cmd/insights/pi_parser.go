@@ -298,14 +298,14 @@ func recordPiToolResult(agg *ProjectAggregate, state *piState, msg *piMessage, t
 	text := piMessageText(msg)
 	// isError 是结构化失败信号（确认失败）；文本分类复用 Claude 规则细化 reason
 	classification := toolFailureClassification{}
-	if msg.IsError {
+	if msg.IsError && !searchNoMatch(pending.pendingToolCall, nil, text) {
 		classification = classifyToolResult(pending.Tool, AssistantContent{
 			Type:    "tool_result",
 			IsError: true,
 			Content: json.RawMessage(strconv.Quote(text)),
 		})
 		classification.Basis = "is_error"
-	} else if text != "" {
+	} else if !msg.IsError && text != "" {
 		classification = classifyToolResult(pending.Tool, AssistantContent{
 			Type:    "tool_result",
 			Content: json.RawMessage(strconv.Quote(text)),
