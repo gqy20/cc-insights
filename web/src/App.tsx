@@ -1,3 +1,4 @@
+import { BrowserPanel } from '@/components/dashboard/BrowserPanel'
 import { useFilters } from '@/hooks/useFilters'
 import { useView } from '@/hooks/useView'
 import { useOverview, useDashboardData, useVersion } from '@/api/hooks'
@@ -62,7 +63,7 @@ function App() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold font-serif tracking-tight">cc-insights</h1>
               <Badge variant={selectedProvider === 'codex' ? 'default' : 'secondary'} className="font-mono">
-                {isOverview ? providerLabel(selectedProvider) : '跨渠道对比'}
+                {isOverview ? providerLabel(selectedProvider) : view === 'browser' ? 'AI 浏览器' : '跨渠道对比'}
               </Badge>
               {version && (
                 <span className="font-mono text-xs font-normal text-muted-foreground">
@@ -81,11 +82,14 @@ function App() {
               </Button>
               <Button
                 size="sm"
-                variant={!isOverview ? 'default' : 'ghost'}
+                variant={view === 'compare' ? 'default' : 'ghost'}
                 onClick={() => setView('compare')}
                 className="px-3"
               >
                 跨渠道对比
+              </Button>
+              <Button size="sm" variant={view === 'browser' ? 'default' : 'ghost'} onClick={() => setView('browser')}>
+                AI 浏览器
               </Button>
             </nav>
           </div>
@@ -107,7 +111,9 @@ function App() {
           </div>
         </header>
 
-        {isOverview ? (
+        {view === 'browser' ? (
+          <BrowserPanel preset={filters.preset} />
+        ) : isOverview ? (
           <>
         {(isInitialLoading || overview.isError || dashboard.isError) && (
           <div className="mt-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">

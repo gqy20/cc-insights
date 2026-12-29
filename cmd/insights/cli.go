@@ -13,6 +13,7 @@ import (
 )
 
 type cliOptions struct {
+	Domain string
 	Nature string
 	Config
 	Preset   string

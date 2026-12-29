@@ -1,12 +1,12 @@
 import { useSyncExternalStore, useCallback } from 'react'
 
-export type AppView = 'overview' | 'compare'
+export type AppView = 'overview' | 'compare' | 'browser'
 
 // 视图单源：view=compare 写入 URL query，默认 overview 不落参数。
 // 与 useFilters 共享 query string，切换视图不会丢时间/项目/模型过滤。
 function readViewFromURL(): AppView {
   const v = new URLSearchParams(window.location.search).get('view')
-  return v === 'compare' ? 'compare' : 'overview'
+  return v === 'compare' || v === 'browser' ? v : 'overview'
 }
 
 let snapshot: AppView = readViewFromURL()

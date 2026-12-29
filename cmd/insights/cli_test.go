@@ -158,7 +158,7 @@ func TestGlobalHelpListsAllCommands(t *testing.T) {
 	var buf bytes.Buffer
 	printGlobalHelp(&buf)
 	out := buf.String()
-	for _, name := range []string{"sum", "err", "why", "tok", "cmd", "ses", "rec", "web"} {
+	for _, name := range []string{"sum", "err", "why", "tok", "cmd", "ses", "rec", "net", "web"} {
 		if !strings.Contains(out, name) {
 			t.Errorf("global help missing command %q", name)
 		}

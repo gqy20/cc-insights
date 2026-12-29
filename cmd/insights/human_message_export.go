@@ -433,7 +433,7 @@ func openCodexRollout(path string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasSuffix(path, ".zst") {
+	if strings.HasSuffix(path, ".zst") || strings.HasSuffix(path, ".zstd") {
 		dec, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1))
 		if err != nil {
 			f.Close()

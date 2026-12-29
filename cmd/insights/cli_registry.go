@@ -26,7 +26,7 @@ type Command struct {
 // errHelp 表示帮助文本已打印，runCLI 应静默退出（退出码 0）。
 var errHelp = errors.New("help shown")
 
-var commands = []*Command{cmdSum, cmdErr, cmdWhy, cmdTok, cmdCmd, cmdSes, cmdRec, cmdWeb}
+var commands = []*Command{cmdSum, cmdErr, cmdWhy, cmdTok, cmdCmd, cmdSes, cmdRec, cmdNet, cmdWeb}
 
 func lookupCommand(name string) *Command {
 	for _, c := range commands {
@@ -322,6 +322,7 @@ func printGlobalHelp(w io.Writer) {
   · 哪个模型/项目最烧 Token   → tok
   · 哪些命令用得多、有风险    → cmd
   · 哪些会话太长/失败多       → ses
+  · AI 浏览器导航和联网记录    → net
   · 怎么改 CLAUDE.md/hooks   → rec
   · 交互式看图、按模型下钻    → web
 
