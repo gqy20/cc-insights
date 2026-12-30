@@ -14,7 +14,10 @@ import (
 
 func promptSandbox(t *testing.T) (string, func(...string) (string, error)) {
 	t.Helper()
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
 	old := cfg
