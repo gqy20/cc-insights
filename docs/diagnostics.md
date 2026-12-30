@@ -1,97 +1,71 @@
-# 诊断体系
+# 如何核对诊断
 
-`rec` 是 cc-insights 的核心命令。它不是简单输出统计 Top N，而是把聚合数据解释成可行动的诊断报告。
+[返回首页](../README.md) · [命令参考](cli.md) · [数据源](providers.md)
 
-## 设计原则
-
-- `rec` 负责判断和解释。
-- `why`、`cmd`、`tok`、`ses` 负责证据下钻。
-- 新能力优先增强 `rec`，不新增重复命令。
-- 诊断结果必须能回答“为什么触发、证据是什么、应该改哪里”。
-
-## Finding 结构
-
-每条诊断 finding 包含：
-
-- `id`：稳定诊断 ID，可用 `--id` 精确过滤。
-- `category`：`failure`、`command`、`performance`、`context`、`workflow` 等。
-- `severity` / `confidence`：严重度和置信度。
-- `summary` / `interpretation`：面向人的摘要和解释。
-- `evidence`：聚合证据，例如失败率、耗时、Session、项目。
-- `trigger`：触发指标、当前值、阈值、数据来源和触发解释。
-- `root_causes`：根因候选，例如 `missing_path`、`browser_missing`、`task_scope_too_large`。
-- `examples`：相关失败样例摘要。
-- `targets`：建议优化方向。
-- `actions`：结构化建议动作。
-- `drilldown_commands`：可复制执行的下钻命令。
-
-## 规则配置
-
-诊断规则说明位于：
-
-```text
-cmd/insights/rules/diagnostics.yml
-```
-
-该文件集中描述：
-
-- `id` 或 `id_prefix`
-- 触发指标 `metric`
-- 阈值说明 `threshold`
-- 数据来源 `source`
-- 触发解释 `rationale`
-
-Go 代码仍负责实际计算和根因推断。不要把高频调整的阈值说明散落在输出代码里。
-
-## 根因候选
-
-当前根因候选会结合 reason 和失败样例 preview 进行细化，包括：
-
-- `missing_path`
-- `wrong_workdir`
-- `service_not_running`
-- `port_conflict`
-- `dependency_missing`
-- `browser_missing`
-- `network_4xx_5xx`
-- `permission_or_auth`
-- `task_scope_too_large`
-- `unsafe_command_requires_guardrail`
-- `bash_rule_misclassification`
-- `chain_command_masking`：`&&`/`;` 链式中后续段被丢弃（已修复，现逐段独立统计）
-- `large_context_or_repeated_exploration`
-
-这些根因不是最终事实，而是基于现有证据的候选判断。后续应通过更多样例和恢复结果提升置信度。
-
-## 优化目标
-
-`targets` 和 `actions` 把诊断连接到实际改进位置：
-
-- `CLAUDE.md`：项目结构、常用入口、命令边界、任务拆分。
-- `hook`：危险命令、前置检查、端口/路径/权限提示。
-- `MCP`：工具依赖、认证、浏览器运行时、网络和参数契约。
-- `tool`：高频慢命令、重复流程和稳定脚本封装。
-- `workflow`：计划确认、阶段拆分、失败恢复和验收点。
-
-## 使用方式
+## 一条诊断能说明什么
 
 ```bash
-cc-insights rec -p 7d
-cc-insights rec -p 7d --detail
-cc-insights rec -p 30d --prompts
-cc-insights rec -p 7d --id performance.slowest_call -j
+cc-insights rec --demo --id command.repeated_failure --detail
+cc-insights cmd --demo -j
+cc-insights why --demo --session demo-checkout-0 --nature test_failure
 ```
 
-`rec --prompts` 读取原始 `projects/**/*.jsonl`，只保留真实用户输入，过滤工具结果回传、恢复摘要、探针和明显自动化噪声，用于生成提示词画像、协作偏好和可沉淀到 `CLAUDE.md` / hooks / 工具规则的候选建议。
+演示中，`go test ./...` 在 4 秒内失败了 3 次。`why` 里能看到 `TestCheckout` 预期 12.00、实际 10.00。这个差异能证明断言没通过。要判断该改代码还是改测试，还要核对结算规则、测试数据和两次运行之间的改动。
 
-默认 table 输出保持简洁；`--detail` 展开触发条件、根因候选、样例和建议动作；JSON 输出始终包含结构化字段，适合 AI 继续分析。
+在同一项目、会话、智能体和模型下，同一条命令确认失败至少 3 次就会触发诊断。比较命令时忽略首尾空白。中间可以有成功或其他操作，首末间隔包含等待时间。复合命令按整条比较。`repeated_failures` 仅展示命令名与短指纹，其他字段如 `sample_command` 可能含参数。
 
-## 增加新诊断
+## 区分失败、疑似失败与缺失结果
 
-新增诊断时建议按以下顺序：
+**工具失败率 = 确认失败次数 ÷ 工具调用次数。** 工具失败不等于任务失败，后续重试可能已成功。
 
-1. 在对应 `build*Diagnostics` 函数里生成 finding。
-2. 为 finding 补稳定 `id`、`evidence`、`interpretation` 和 `next_steps`。
-3. 在 `diagnostics.yml` 增加指标、阈值、来源和触发解释。
-4. 在 root cause / action 逻辑里补目标映射。
-5. 增加 focused test。
+- **确认失败**有结构化信号，例如工具错误标志或非零退出码。`err` 汇总原因，`why` 提供保留的样例。
+- **疑似失败**只命中错误文本，例如读取日志时出现 `error`。这类结果单列为 `suspect_*`，不增加确认失败次数。
+- **缺失结果**表示调用没有配对结果。可能是活动会话尚未写完，先刷新再判断。
+
+`reason` 保留原始原因，`nature` 将每次确认失败归入一种性质。长文本仅查看首尾各 4 KiB，样例数有上限。按性质筛选的样例可能少于聚合计数。
+
+| 排查方向 | `why --nature` 可选值 |
+| --- | --- |
+| 命令与参数 | `shell_syntax`、`invalid_glob`、`invalid_argument` |
+| 环境与资源 | `missing_dependency`、`environment`、`not_found`、`access` |
+| 服务与连接 | `network`、`rate_limit`、`timeout` |
+| 验证结果 | `test_failure`、`lint_failure` |
+| 其他 | `expected_status`、`other` |
+
+`expected_status` 可能是轮询中预期的退出状态，仍保留原始失败记录。判断轮询是否异常时，核对它最终是否成功。
+
+## 复合命令与耗时
+
+- `pwd; rg x` 等简单组合中，能判断最后的搜索决定退出码，且没有错误信号时，`rg` 或 `grep` 返回 1 按无匹配处理。单独搜索要求空输出或只有退出码。
+- `swift test | grep failure`、显式 `pipefail`、重定向或无法判断的组合保留原始失败。复合命令失败但无法定位步骤时，工具层记一次失败，命令层为每个不同命令增加 `unattributed_count`，不把每一步都算失败。
+- 对运行至少 60 秒且能识别为常驻的前台命令，例如 `pnpm preview`、`npm run dev`、`python -m http.server` 和 `tsc --watch`，保留调用及失败状态。运行时长单列为 `resident_duration_ms`，次数为 `resident_count`，不参与普通工具总耗时、均值、极值和慢调用排名。
+- `AskUserQuestion` 等交互工具的长等待归入工作流诊断。单轮耗时还包含工具执行，需结合模型吞吐和首 Token 延迟判断瓶颈。
+
+## 跨渠道比较
+
+`cmd --compare` 在相同项目、模型和命令族内分别统计渠道。报告提供 Wilson 95% 置信区间，调用不足 20 次的分组标为 `low_sample`，不参与最高失败率结论。先核对 `provider_capabilities`、缺失结果和未归因数。即使分组相同，任务难度仍可能不同。
+
+## 读取结构化报告
+
+`rec -j` 的 `recommendations` 可交给脚本或 AI。`--detail` 在人读格式中展开以下信息。
+
+| 字段 | 用途 |
+| --- | --- |
+| `id`、`category` | 跨语言定位同一条规则，用 `--id` 筛选 |
+| `severity`、`confidence` | 分开判断处理优先级与推断可靠性 |
+| `summary`、`interpretation` | 发生了什么，可能意味着什么 |
+| `trigger`、`evidence` | 指标、阈值、来源、当前值和相关维度 |
+| `root_causes`、`examples` | 根因候选和用于核对的样例 |
+| `targets`、`actions`、`next_steps` | 对项目说明、hook、MCP、工具或流程的改进建议 |
+| `drilldown_commands` | 继续核对的命令。运行前检查渠道、范围和参数 |
+
+## 配置规则
+
+| 规则 | 生效方式 |
+| --- | --- |
+| Bash 命令族 | `--rules` 优先于 `~/.cc-insights/bash.yml`，再回退到内置规则。规则变化会触发缓存重建 |
+| 模型价格 | `--pricing` 优先于 `~/.cc-insights/pricing.yml`，再回退到内置价格 |
+| 提问过滤 | `~/.cc-insights/prompts.yml` 整体覆盖内置过滤规则，可丢弃消息或去掉外层包装 |
+| 诊断阈值 | `cmd/insights/rules/diagnostics.yml` 描述指标、阈值、来源和解释。实际判断由 Go 代码执行。修改内置说明或判断逻辑后需重新构建 |
+
+内置示例见 [rules 目录](https://github.com/gqy20/cc-insights/tree/main/cmd/insights/rules)。新增诊断的步骤见[贡献指南](../CONTRIBUTING.md)。

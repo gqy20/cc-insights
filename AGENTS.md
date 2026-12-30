@@ -4,7 +4,7 @@
 
 cc-insights 是面向 Claude Code / Codex 的使用诊断工具，不只是统计或可视化工具。核心目标是把历史数据转化为可解释的证据、判断和改进方向，帮助人和 AI 看清失败、耗时、Token、Session、Bash 命令、工具调用、Plan 和 hook 信号背后的原因。
 
-命令体系保持收敛：`rec` 负责诊断、解释、触发条件、根因候选、建议动作和下一步方向；`why`、`cmd`、`tok`、`ses` 负责证据下钻；`sum` 负责全局概览；`web` 负责本地可视化。不要为每一种解释继续增加新命令，新的分析能力优先增强 `rec`。
+命令体系保持收敛。`rec` 负责诊断与建议，`err`、`why`、`cmd`、`tok`、`ses`、`net` 提供证据，`sum` 负责全局概览，`web` 负责本地可视化。新的分析能力优先增强 `rec`。
 
 ## 项目结构
 
@@ -26,7 +26,7 @@ cc-insights 是面向 Claude Code / Codex 的使用诊断工具，不只是统�
 
 ## 代码风格
 
-Go 文件提交前运行 `gofmt`。新增功能应放在对应领域文件中：CLI 报告放 `cli_*.go`，聚合放 `aggregate*.go`，缓存放 `cache*.go`，provider 解析放对应 parser，前端交互放 `web/src/`。命名使用清晰的动宾结构，例如 `buildCLISessionReport`、`cloneToolAnalysis`。CLI 命令保持三个字符左右且稳定，当前主命令为 `sum`、`err`、`why`、`tok`、`cmd`、`ses`、`rec`、`web`。
+Go 文件提交前运行 `gofmt`。新增功能应放在对应领域文件中：CLI 报告放 `cli_*.go`，聚合放 `aggregate*.go`，缓存放 `cache*.go`，provider 解析放对应 parser，前端交互放 `web/src/`。命名使用清晰的动宾结构，例如 `buildCLISessionReport`、`cloneToolAnalysis`。CLI 命令保持三个字符左右且稳定。
 
 ## 测试要求
 
@@ -34,6 +34,10 @@ Go 文件提交前运行 `gofmt`。新增功能应放在对应领域文件中：
 
 ## 文档约定
 
+- `README.md` 和 `README.en.md` 面向首次使用者。两版同步维护定位、截图、安装、演示、真实数据用法、隐私提示、命令速查和文档入口。以 150 行以内为目标，新增功能默认写入专题文档，只有影响首次使用或命令入口时才改首页。
+- 每项细节只在一处完整说明。参数与筛选写入 `docs/cli.md`，渠道和 Token 口径写入 `docs/providers.md`，诊断与规则写入 `docs/diagnostics.md`，缓存恢复写入 `docs/cache.md`，日报协议和迁移写入 `docs/exports.md`，接口写入 `docs/api.md`。开发、截图、测试、发布流程归入 `CONTRIBUTING.md`，其他位置用相对链接引用。
+- 公开示例与截图只用 `--demo` 合成数据。界面或示例变化时按贡献指南重新截取中英文版，保留演示标记，检查裁切和可读性。不要从真实会话截图后打码。
+- 修改后对照 `-h` 和实现核对参数与默认值，运行两版演示命令，检查相对链接、锚点和图片。新增文档或移动资源时检查解压后的发布包，确保本地打包与 GitHub Release 都包含引用文件。
 - `docs/roadmap.md` 只记录当前重点、后续方向和暂缓事项，不保留“已完成”清单。
 - 已完成的功能、修复和行为变化及时写入 `CHANGELOG.md` 的 `[Unreleased]` 对应小节（新增 / 改进 / 修复 / 移除），发布时再归档到版本号下。
 

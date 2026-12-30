@@ -1,5 +1,7 @@
 # Web Dashboard 前端重构计划：迁移到 React + shadcn/ui
 
+> 本文记录当时的迁移计划。当前开发步骤见[贡献指南](../../CONTRIBUTING.md)，接口以 [Web API](../api.md) 为准。
+
 > 状态：✅ 已完成实施（2026-06-19，Phase 0–6 全部落地；19 图表 + 诊断 + 下钻 + filter + 暗色 + Anthropic 双字体，保持单二进制分发）
 > 日期：2026-06-19
 > 关联模块：`cmd/insights/static/`、`cmd/insights/main.go`（web 服务）

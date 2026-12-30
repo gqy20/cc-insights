@@ -149,8 +149,7 @@ jobs:
             "${package_dir}/${BINARY_NAME}${ext}" --help >/dev/null
           fi
 
-          cp README.md README.en.md "${package_dir}/"
-          cp LICENSE "${package_dir}/LICENSE" 2>/dev/null || true
+          make package-docs DOCS_DEST="${package_dir}"
 
           if [[ "${GOOS}" == "windows" ]]; then
             upx --best --lzma "${package_dir}/${BINARY_NAME}${ext}"

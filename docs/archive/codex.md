@@ -1,6 +1,6 @@
 # Codex 本地日志分析实现方案
 
-> 归档说明：本文是未来多数据源 provider 的调研材料，不属于当前 Claude Code 诊断主线。当前项目优先完善 `rec` 诊断体系、证据下钻和 Web 展示。
+> 历史调研，保留接入前的设计和假设。当前实现请看[数据源与 Token 统计](../providers.md)和[架构说明](../architecture.md)。
 
 本文档基于当前机器的 `~/.codex` 实际目录与 `cc-insights` 现有 Claude Code 解析架构整理，目标是为后续实现 Codex 数据源支持提供可执行的设计依据。
 

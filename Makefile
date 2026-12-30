@@ -76,8 +76,7 @@ release: clean web-build
 		echo "  → $$GOOS/$$GOARCH ($$ARCHIVE)..."; \
 		GOOS="$$GOOS" GOARCH="$$GOARCH" CGO_ENABLED=0 go build -trimpath -tags=prod $(LDFLAGS) \
 			-o "$$package_dir/$(BINARY)$$ext" ./cmd/insights; \
-		cp README.md README.en.md "$$package_dir/" || exit 1; \
-		cp LICENSE "$$package_dir/LICENSE" 2>/dev/null || true; \
+		$(call copy_release_docs,$$package_dir) || exit 1; \
 		if [ "$$ARCHIVE" = "zip" ]; then \
 			(cd $(PACKAGE_DIR) && zip -r "../$(RELEASE_DIR)/$${artifact_base}.zip" "$${artifact_base}"); \
 		elif [ "$$ARCHIVE" = "tar.xz" ]; then \
@@ -95,6 +94,17 @@ release: clean web-build
 	@echo "📦 发布产物:"
 	@ls -lh $(RELEASE_DIR)/
 	@cd $(RELEASE_DIR) && sha256sum * > checksums.txt && echo "📋 checksums.txt"
+
+# Keep local archives and the GitHub Release workflow on one document list.
+copy_release_docs = cp README.md README.en.md CHANGELOG.md CONTRIBUTING.md LICENSE "$(1)/" && \
+	mkdir -p "$(1)/docs/logo" && \
+	cp docs/*.md docs/dashboard.png docs/dashboard-en.png "$(1)/docs/" && \
+	cp docs/logo/cc-insights*.svg "$(1)/docs/logo/"
+
+.PHONY: package-docs
+package-docs:
+	@test -n "$(DOCS_DEST)" && test -d "$(DOCS_DEST)"
+	@$(call copy_release_docs,$(DOCS_DEST))
 
 help:
 	@echo "用法: make [目标]"
