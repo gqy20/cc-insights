@@ -7,6 +7,8 @@
 
 <h1 align="center">cc-insights</h1>
 
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center">面向 Claude Code / Codex 的使用诊断工具：把历史数据变成可解释的证据、判断和改进方向</p>
 
 <p align="center">
@@ -66,7 +68,9 @@ cc-insights net --project demo --start 2026-12-01 --end 2026-12-07 -j
 
 ### 缓存升级与恢复
 
-缓存 4.41 调整了工具耗时和搜索退出码的统计方式。首次查询各渠道时会重新解析旧版缓存对应的日志，以后继续增量刷新。
+**v0.2.1 升级提示**　使用过开发版日报导出的用户，请先阅读[每日用量的时区与历史迁移](#每日用量的时区与历史迁移)。macOS 下载脚本请使用 `.tar.xz` 扩展名。完整变更见[更新日志](CHANGELOG.md)。
+
+缓存 4.42 按设备本地自然日汇总。首次查询各渠道时会重新解析旧版缓存对应的日志，以后继续增量刷新。
 
 从 4.40 起，Codex 同一会话中相邻的有效 `token_count` 若累计 Token 总数相同且大于零，只计一次请求和用量。累计值回落或缺失时，仍按单次用量统计。
 
@@ -94,6 +98,21 @@ Windows 默认按启动时可用物理内存的三分之一设置 Go 内存软�
 
 ## 快速开始
 
+### 先用合成日志体验
+
+从 v0.2.1 起，可以在没有真实日志的机器上运行以下命令。
+
+```bash
+cc-insights rec --demo --id command.repeated_failure --detail
+cc-insights why --demo --reason exit_code_1
+cc-insights cmd --demo --compare
+cc-insights web --demo --lang en
+```
+
+示例中同一条 `go test ./...` 在 4 秒内失败 3 次。用 `why` 检查首次报错，再对照 `cmd` 和耗时诊断。演示模式在临时目录生成 Codex 和 Claude Code 日志，使用真实解析流程，不执行示例命令。分析默认使用 Codex，可指定 `--provider claude` 或 `--provider all`。不能同时指定真实数据、缓存或规则路径。显式指定的导出文件会保留，演示服务器按 Ctrl+C 退出时会清理临时目录。
+
+默认使用中文，命令前后都可加 `--lang en` 切换英文。网页右上角可切换语言，保留当前视图和网址中的筛选条件。原始日志、用户输入与项目名保持原文。
+
 ### 1. 安装
 
 **下载预编译二进制（推荐，无需 Go / Node 环境）**
@@ -108,17 +127,13 @@ Windows 默认按启动时可用物理内存的三分之一设置 Go 内存软�
 | Linux · arm64 | `cc-insights_<ver>_linux_arm64.tar.gz` |
 | Windows · amd64 | `cc-insights_<ver>_windows_amd64.zip` / `.exe` |
 
-macOS / Linux 命令行获取最新版并安装到 `~/.local/bin`：
+macOS / Linux 安装脚本按最新发布版的校验清单选择实际文件，兼容旧版 `.tar.gz` 与新版 `.tar.xz`。校验 SHA-256 成功后安装到 `~/.local/bin`，可用 `CC_INSIGHTS_BIN_DIR` 改目录。已有软链接会保留，源码用户继续用 `make build` 即可。
 
 ```bash
-VERSION=$(curl -fsSL https://api.github.com/repos/gqy20/cc-insights/releases/latest | grep -m1 '"tag_name"' | cut -d'"' -f4)
-OS=$(uname -s | tr '[:upper:]' '[:lower:]')   # darwin / linux
-ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-EXT=$([ "$OS" = darwin ] && echo tar.xz || echo tar.gz)   # macOS 用 tar.xz，系统自带 tar 可直接解压
-curl -fsSL -o "/tmp/cc-insights.${EXT}" \
-  "https://github.com/gqy20/cc-insights/releases/download/${VERSION}/cc-insights_${VERSION}_${OS}_${ARCH}.${EXT}"
-mkdir -p ~/.local/bin && tar xf "/tmp/cc-insights.${EXT}" -C ~/.local/bin --strip-components=1 "cc-insights_${VERSION}_${OS}_${ARCH}/cc-insights"
-chmod +x ~/.local/bin/cc-insights
+curl -fsSL https://raw.githubusercontent.com/gqy20/cc-insights/main/install.sh -o install-cc-insights.sh
+less install-cc-insights.sh
+sh install-cc-insights.sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Windows 直接下载 `cc-insights_<ver>_windows_amd64.exe`，放到 `~/.local/bin`（或任意 PATH 目录）；也可下 `.zip`（含 README/LICENSE）。
@@ -381,7 +396,9 @@ cc-insights --data ~/.claude 2>&1 | tee debug.log
 
 ## 发布
 
-GitHub Actions 的 Release workflow 在打 `v*` tag 时构建并发布 5 个平台包：
+发布前将 `CHANGELOG.md` 的未发布内容移到对应版本标题下（例如 `## [0.2.1] - 2026-12-30`），保留空的 `[Unreleased]`，并同步 `web/package.json` 的版本号。Go 二进制的发布版本由 Git 标签注入。推送 `v0.2.1` 这样的标签后，GitHub Actions 会提取不带 `v` 的同名章节作为发布说明，缺少该章节会导致发布失败。
+
+发布包覆盖以下五种平台组合。
 
 - Linux: `amd64`、`arm64`
 - macOS: Intel (`amd64`)、Apple Silicon (`arm64`)

@@ -9,62 +9,45 @@
 
 ## [Unreleased]
 
-### 日报与时区
+## [0.2.1] - 2026-12-30
 
-- 修复 Claude、Codex、Pi、Qoder 和 DSH 的 UTC 日期与本地小时错位。补齐跨午夜仅有用量或工具调用的日期，按历史日期计算 `tz`，按实际导出时间合并。
-- 缓存升至 4.42。`sum --daily` v2 增加 `day_zone`，拒绝在同一设备和渠道混写不同分日口径。升级请先用 `--out` 导出新文件，按 README 核对历史覆盖后切换。
+本版支持合并查看七个渠道的使用记录，修正重复计数和跨日遗漏，并将常驻服务的运行时间与普通命令耗时分开统计。
 
-### 提问统计与追溯
+### 升级提示
 
-- `rec --prompts --prompt-stats` 按设备、渠道和北京时间自然日输出脱敏摘要及采集状态。`--prompt-details` 在源机复查同口径去重明细，支持可选主题、类型和上下文。
-- 修复 `rec --prompts --export` 和 `--daily` 忽略会话与项目筛选的问题。Codex 提问明细与会话分析使用相同的会话标识回退顺序。
-
-### 浏览器活动
-
-- 增加 `net`、`/api/browser` 和「AI 浏览器」页。单独统计 Codex、Claude Code 和 DSH 的显式导航、交互、搜索、联网打开、页内查找与抓取。按文件复用本地索引，支持项目、域名和日期筛选。
-
-### 改进
-
-- 缓存 4.38 使用 SQLite 事务保存渠道内的文件、日期、项目和会话分块。增量刷新复用 4.37 文件统计，检测文件删除，校验并修复损坏的数据块。按时间范围加载查询数据，Windows 按可用物理内存调整解析并发和 Go 内存软目标。
-- 增量刷新复用锁前后未变化的主缓存，提前跳过已过期的诊断快照，逐日合并已有统计。Codex 常见响应记录只解码一次，超大日志行的缓冲区及时释放。构建日志增加各阶段耗时与 Go 堆内存采样，保留 4.37 缓存兼容性。
-- 重建缓存最多同时解析 4 个文件并按顺序合并，缩短长文本预览的内存占用时间，复用已加载或刚构建的缓存。默认 Go 内存软目标为 2 GiB，可通过 `GOMEMLIMIT` 覆盖。兼容现有 4.37 缓存。
+- **缓存会自动重建。** 缓存版本升至 4.42。首次查询各渠道时会重新读取原始日志，之后增量更新。请保留原始日志，避免新旧版本并发写入同一缓存目录。
+- **已有日报请先导出到新文件。** `sum --daily` v2 按设备本地自然日统计，新增 `day_zone`。同一设备、渠道的分日口径不一致时，合并会停止并保留旧文件。请沿用原设备别名，使用新的 `--out` 路径核对历史覆盖和跨日总量，再切换定时任务。不要在唯一的历史文件上使用 `--rewrite`。
+- macOS 的 Intel 和 Apple Silicon 安装包改用 `.tar.xz`，不再使用 UPX。自行拼接下载地址的脚本需要更新扩展名。
 
 ### 新增
 
-- `err` 和网页失败原因图增加确认失败性质汇总，`why --nature` 可按性质筛选样例。保留渠道原因和原有失败率，缓存升级至 4.37。
+- 新增中英文 CLI 和网页语言切换，以及英文使用指南。用 `--lang en` 查看英文帮助和诊断。
+- 新增 `--demo`，通过隔离的合成日志体验重复失败、Token 集中、常驻进程统计和网页下钻。
 
-- `cmd` 显示同一会话中重复失败的命令、指纹、次数、首末间隔和智能体，`rec` 增加 `command.repeated_failure` 诊断。缓存版本 4.36，首次查询需重建。
-- **跨渠道命令失败率分层对比**：新增 `cmd --compare`、`/api/command-compare` 与 Web「跨渠道对比」页，按 `provider × 项目 × 模型 × 命令族` 聚合确认失败率，单列 missing，提供 Wilson 95% CI 与 `low_sample`（调用数 < 20）标记；模型名去除 `provider/` 前缀并统一大小写，项目路径统一分隔符、盘符大小写与 WSL `/mnt/<drive>/` 前缀。
-- **Provider 口径矩阵与缺失字段展示**：新增 `ProviderCapabilities`，标注各渠道确认失败信号来源与缓存读/写字段可用性；`tok` CLI、`/api/data`、跨渠道对比接口与 Web 成本/缓存图均展示口径提示，源数据未提供缓存写字段时显示 `—` 而不是 0。
-- **跨渠道命令分层缓存**：provider cache 新增按日期预聚合的 `CommandStrata`；跨渠道对比优先读取分层缓存，只在任一 provider 缓存缺分层时回退日快照聚合，减少切换时间范围时的重复扫描。
-- **Provider cache 预热与 stale-while-revalidate**：Web 启动后后台预热跨渠道对比会用到的渠道缓存；provider 内存缓存缺失但磁盘缓存结构可用时，先返回旧缓存并后台强制刷新，避免活跃大会话解析阻塞首个请求。
-- **命令工具名跨渠道归一**：新增 `canonicalToolName`，将 `bash`、`exec_command`、`shell`、`pwsh`、`powershell`、`cmd` 等命令类工具统一识别为 `Bash`；`why --tool Bash`、Web 工具过滤、失败分类和 `cmd` 诊断样例匹配都会命中规范化后的命令工具。DSH 的 `pwsh` 调用现纳入 Bash 命令统计。
-- **跨渠道提示词数量统计**：新增 `/api/prompt-compare` 与 Web「跨渠道对比」页的提示词面板，按天展示各渠道真人输入数量，区分主会话与 `:sub` 子代理，复用时间/项目过滤；结果使用 10 分钟内存缓存。面板改为手动点击“加载”，首次全渠道原始日志扫描不再自动阻塞跨渠道页面。
-- **跨渠道命令对比结果缓存**：`/api/command-compare` 增加 5 分钟进程内报告缓存，并用 provider cache 指针/版本/规则哈希/构建时间生成指纹；provider 缓存重载、筛选变化或 `force=1` 会重新聚合。实测热态第二次相同请求从约 2.5s 降至约 25ms，强制刷新仍约 2.4s。
-- **Web 独立页面与首行导航**：总览与「跨渠道对比」拆为独立页面，首行提供导航切换；视图与时间/项目/模型筛选写入 URL query（`view`、`preset`、`project`、`model` 等），切换视图保留筛选；对比页提供项目/模型输入过滤、命令族下拉与「仅可对比分层」视图。
-- **多 provider 接入与新版格式解析补齐**：新增 OpenCode、pi、ZCode、DeepSeek Harness（DSH）等渠道解析，补齐 Codex `.jsonl.zst` / archived sessions / compacted / item_completed / fork 标记、OpenCode SQLite 与 message error、DSH 子代理归并与轮次结局、Claude API 错误记录与 api-request-blob、pi/ZCode/Qoder 新版字段。
-- **Qoder provider 支持**：新增 `--provider qoder`（默认数据目录 `~/.qoder`）。Qoder 的 transcript 是 Claude 兼容 schema，会话、项目、工具调用、结构化失败、任务与技能诊断开箱可用；子代理 transcript 位于 `projects/<slug>/<session>/subagents/agent-*.jsonl`，其可读名字（`Explore` / `general-purpose`）从同级 `.meta.json` 的 `agentType` 补全。Qoder 官方**不下发 token**（实测 transcript 与运行日志的 `input_tokens`/`output_tokens` 恒为 0），因此消耗改用 `credits` 口径展示，上下文压力改用 `usage.context_usage_ratio` 峰值；AppData 下的 `main.sqlite` 作为只读增强层，补充 turn 级 `failed`/`interrupted` 结局与整轮耗时。Linux 平台的状态库路径尚未核实，探测不到时整层静默跳过。
-- **Qoder 模型别名还原真实名称**：transcript 的 `message.model` 是内部别名（`qfmodel`、`smodel`、`qmodel_38max`、`dfmodel`），真名只出现在 `logs/runs/*/qodercli.log`。现在从 `model_config={"key":..,"display_name":..}` 与 `[Routing] Validated model 'x' (Y) from catalog` 两类行解析别名→真名（实测 5 个别名全部命中），`tok`/`sum` 表格、Markdown、JSON 的 `model_name` 字段与 Web 图表、模型筛选下拉同步展示。真名只在渲染边缘套用，聚合 key 与缓存仍是别名——日志随时可能被清掉，用真名聚合会让同一模型在缓存里裂成两个桶；查不到就退回别名，统计口径不变。扫描仅在 provider 为 `qoder`/`all` 时发生（实测 73MB 日志 0.15s，Claude 路径零成本），并按 run 目录从新到旧设字节预算，超预算的日志跳过。
-- **Qoder 估算输入 token**：官方不下发 token，但每条 assistant 记录带 `usage.context_usage_ratio`（该次请求的上下文占用比例），而各模型的输入窗口（`max_input_tokens`）在运行日志的 `model_config` 行与状态库 `chat_model_preferences.context_window` 都有（日志是请求时实际配置、优先；状态库兜底，实测前者 qfmodel=180k/dfmodel=1M，后者清一色 400k 更像 UI 默认）。`tok` 现按"该模型 Σratio×窗口"给出估算输入（`~` 前缀 + 洞察注明口径），输出侧无任何锚点、不做估算。解析层只累加 `context_ratio_sum` 这一原料，乘法在渲染层完成，窗口变化或日志缺失都不会污染缓存统计（CacheVersion 4.24）。
+- 在 Claude Code、Codex 之外接入 OpenCode、pi、ZCode、Qoder 和 DeepSeek Harness（DSH）。用 `--provider all` 合并查看，或在网页切换渠道。
+- `cmd --compare` 和网页跨渠道对比支持按项目、模型和命令族比较确认失败率，显示置信区间、低样本提示和缺失结果。网页还可按日比较主会话与子代理的提问数量。
+- `err` 按失败性质汇总，`why --nature` 筛选样例。`cmd` 和 `rec` 可定位同一会话中重复失败的命令。
+- `net`、`/api/browser` 和网页「AI 浏览器」统计 Codex、Claude Code、DSH 的导航、交互、搜索和抓取，支持按项目、域名和日期筛选。数据来自工具日志，不读取个人浏览器历史。
+- `sum --daily` 支持按设备和渠道导出每日用量、质量及时段摘要，并可定期刷新。`rec --prompts --prompt-stats` 按北京时间导出脱敏提问摘要，`--prompt-details` 在源机追溯明细。
+
+### 改进
+
+- 使用 SQLite 分块存储文件、日期、项目和会话统计，按需读取查询范围。支持检测文件删除、恢复损坏的统计块及增量解析活跃 Codex 会话。限制并发和大日志行的内存占用。
+- 网页预热渠道缓存并复用跨渠道对比结果。跨渠道统一识别 Bash 类工具，标明失败信号来源和各渠道可用的缓存读写字段。
+- 按模型、项目、会话和智能体展示缓存用量。补充 Claude Code 和 Qoder 的上下文压缩统计。Qoder 显示积分、模型别名和估算输入量，缺失字段与零值分开显示。
 
 ### 修复
 
-- 工具耗时单列运行至少 60 秒的已识别开发服务器、预览服务和监听进程，保留调用与失败统计。`rec` 将 `ask_user_question` 归入交互等待。修复简单复合命令末尾 `rg`、`grep` 无匹配被计为失败的问题。缓存升级至 4.41，各渠道首次查询会重新解析日志。
-- Codex 按会话累计用量识别重复上报的 `token_count`，避免重复计算请求数、Token 和成本。跨日查询与增量解析沿用相同口径。缓存升级至 4.40，首次刷新会重新解析 Codex 日志。
-- 排除 DSH 子会话继承的父日志，避免重复统计消息、Token、工具调用和失败。提问导出与浏览器索引使用相同边界。缓存升级至 4.39，首次刷新重新解析 DSH 日志，其他渠道可复用 4.37、4.38 的文件统计。
-- 补记 DSH PTC 子调用，按调用 ID 去重并关联结果，识别结构化退出码。统计时跳过固定的静默 Git 环境清理前缀。
-- 复合命令失败无法定位时单列未归因次数，独立 rg 无输出且退出码为 1 时按无匹配处理。缓存升级至 4.35，首次查询需重建。
-- **Codex `.jsonl.zst` 归档未解析**：主解析路径此前直接把单帧 zstd 归档当普通 JSONL 读取，导致大量关闭后的 Codex 会话没有进入统计。现在 rollout reader 会透明解压；归档按不可变文件全量解析，未变化文件仍按 `size+mtime` 复用。
-- **pi/DSH 命令失败未归因到命令族**：`recordPiToolCall` 调用 `recordStructuredToolInputLocked` 后未把解析出的 `CommandName` / `ChainCommands` 回写到 pending 调用，导致工具结果只计入 tool 统计，`BashCommandStats` 的失败/missing 结果长期为 0。现同步回写 pending，pi 与 DSH 的命令族分层可正确累计失败结果。
-- **ZCode 非零退出码被当作成功**：新版 ZCode 会把 Bash 非零退出码记成 `status=completed` + `tool_usage.exit_code != 0`，此前 parser 只看 `status=error`，命令失败率被低估。现在 completed + 非零 exit_code 也按 `bash/exit_code_N` 计入确认失败。
-- **OpenCode Bash 非零退出码被当作成功**：`status=completed` 但 `state.metadata.exit != 0` 的 Bash 结果此前只可能进入疑似失败路径；现在直接按 `bash/exit_code_N` 计入确认失败。
-- **DSH tool/result 顶层 error 字段未计入失败**：DSH 会在 `data.error.name/code` 中记录 `CodeRunFailedError`、`FsError/FS_PATCH_MISMATCH`、`WebError/...` 等结构化失败，此前 parser 只读取 `message.isError`，导致确认失败率被低估。现在顶层 error 会按错误码归类；`run_code`/`cua_run_code` 的执行失败也能进入工具统计。
-- **确认失败与疑似失败口径分离**：无结构化错误信号时，工具输出文本命中失败关键词只记 `suspect_*` 疑似失败，不计入确认失败率；`sum` / `err` 的 Top 失败原因只展示确认失败，疑似原因单独展示（`suspected_by_reason`）并可下钻，避免读日志、grep error 等正常调用把失败率拉高。
-- **模型请求数与 token/成本重复计数**：一次 API 响应在 transcript 里被拆成多条 assistant 记录（`thinking`/`text`/`tool_use` 各一条），Claude 还会把同一份 `usage` 原样重复写在这几条记录上（实测 572 个多记录响应中 535 个 usage 完全相同，最多重复 8 次）。此前按记录逐条记账，导致请求数虚高约 2.3 倍、token 与成本虚高约 2.0 倍。现按 `message.id` 去重，`tok`/`sum` 与缓存口径同步修正（实测某机器 `--provider claude -p all` 由 1,919 请求 / 209.0M token 修正为 844 / 103.6M）。无 `message.id` 的记录保持逐条计数。
-- **`-p 7d/30d/90d` 排除当天数据**：时间窗口的 `End` 被归一到"今天 00:00"，当天进行中的会话整段消失（实测 24h 结果集反而大于 30d）。`End` 改为当天 23:59:59。
-- **上下文压缩缺少代价证据**：`system/compact_boundary` 行此前未被采集，现在压缩次数、释放的 token、压缩自身耗时与单次压缩前的上下文峰值都会进入按天快照，可在 `tok` 与 Web 中查看（Claude 与 Qoder 都写这类记录）。
-- **Web 忽略 `--data` 参数**：Dashboard 收到带 `provider=claude`/`codex` 的请求时，会无条件把数据目录重置为该 provider 的默认目录（如 `~/.claude`），导致用户通过 `--data` 指定的自定义数据目录被丢弃、预建缓存无法复用、每次请求都全量重扫并触发 60s 超时（HTTP 408）。现新增 `Config.DataDirExplicit` 标记：用户显式传入 `--data` 时，切换 provider 不再覆盖数据目录。
-- **损坏 JSONL 行导致解析死循环**：当 `projects/*.jsonl`、`history.jsonl` 或 Codex session 文件中存在被 NUL 字节污染的损坏行（崩溃/截断写入的产物）时，流式 `json.Decoder` 既不返回 EOF 也不前移读取位置，配合“遇错 continue”的循环会陷入 100% CPU 死循环。现改为有内存上限的逐行读取与 `json.Unmarshal`，可安全跳过损坏行并继续解析其余有效行。
+- 修复本地 `make release` 未传递目标系统和架构的问题。交叉编译失败会停止打包，未安装 UPX 时也会提供 Windows 独立可执行文件。
+
+- 安装脚本按发布清单选择压缩格式并校验 SHA-256，避免覆盖开发用软链接。修复 macOS 临时目录别名导致的 Codex 会话标识测试失败。
+
+- Claude Code 按消息 ID 合并拆分响应的重复用量，Codex 去除累计量未变化的重复上报，DSH 排除子会话继承的父日志，修正请求数、Token、成本及工具统计。
+- 修正本地日期和小时错位，补齐跨午夜仅有工具调用或用量的日期。修复时间预设遗漏当天记录、提问导出忽略项目或会话筛选的问题。
+- 区分确认失败和仅由文本触发的疑似失败。补齐 OpenCode、ZCode 的非零退出码，修正 pi 和 DSH 命令归因、嵌套调用与结构化错误统计。
+- 简单命令组合末尾的 `rg`、`grep` 无匹配不再误计为失败。无法定位失败步骤的复合命令保留工具层失败，命令层单列未归因次数。
+- 单列运行至少 60 秒的已识别常驻进程，保留调用和失败记录，排除其对普通工具耗时与慢调用排名的影响。将 DSH 提问等待归入交互等待。
+- 补齐 Codex 压缩归档和新版工具结果解析，跳过损坏的 JSONL 行，修复网页切换渠道时覆盖自定义 `--data` 目录的问题。
 
 ## [0.2.0] - 2026-07-04
 

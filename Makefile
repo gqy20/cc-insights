@@ -62,6 +62,7 @@ release: clean web-build
 	@echo "📦 构建发布版本..."
 	@mkdir -p $(RELEASE_DIR) $(PACKAGE_DIR)
 	@\
+	set -e; \
 	for platform in \
 		"linux:amd64:tar.gz" "linux:arm64:tar.gz" \
 		"darwin:amd64:tar.xz" "darwin:arm64:tar.xz" \
@@ -73,9 +74,9 @@ release: clean web-build
 		package_dir="$(PACKAGE_DIR)/$${artifact_base}"; \
 		mkdir -p "$$package_dir"; \
 		echo "  → $$GOOS/$$GOARCH ($$ARCHIVE)..."; \
-		CGO_ENABLED=0 go build -trimpath -tags=prod $(LDFLAGS) \
+		GOOS="$$GOOS" GOARCH="$$GOARCH" CGO_ENABLED=0 go build -trimpath -tags=prod $(LDFLAGS) \
 			-o "$$package_dir/$(BINARY)$$ext" ./cmd/insights; \
-		cp README.md "$$package_dir/README.md" 2>/dev/null || true; \
+		cp README.md README.en.md "$$package_dir/" || exit 1; \
 		cp LICENSE "$$package_dir/LICENSE" 2>/dev/null || true; \
 		if [ "$$ARCHIVE" = "zip" ]; then \
 			(cd $(PACKAGE_DIR) && zip -r "../$(RELEASE_DIR)/$${artifact_base}.zip" "$${artifact_base}"); \
@@ -84,9 +85,9 @@ release: clean web-build
 		else \
 			tar -C $(PACKAGE_DIR) -czf "$(RELEASE_DIR)/$${artifact_base}.tar.gz" "$${artifact_base}"; \
 		fi; \
-		if [ "$$GOOS" = "windows" ] && which upx >/dev/null 2>&1; then \
-			upx --best --lzma -o "$(RELEASE_DIR)/$${artifact_base}.exe" "$$package_dir/$(BINARY)$$ext" 2>/dev/null && \
-			echo "    ↳ UPX: $$(ls -lh $(RELEASE_DIR)/$${artifact_base}.exe | awk '{print $$5}')"; \
+		if [ "$$GOOS" = "windows" ]; then \
+			cp "$$package_dir/$(BINARY)$$ext" "$(RELEASE_DIR)/$$artifact_base.exe"; \
+			if command -v upx >/dev/null 2>&1; then upx --best --lzma "$(RELEASE_DIR)/$$artifact_base.exe"; fi; \
 		fi; \
 		rm -rf "$$package_dir"; \
 	done
