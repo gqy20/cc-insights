@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -28,18 +29,18 @@ export function WorkHoursChart({ stats, loading }: { stats?: WorkHoursStats; loa
 
   return (
     <ChartCard
-      title="工作时段"
-      description="按小时统计活动，定位高峰时段与离散工作模式。"
+      title={t("工作时段", "Working hours")}
+      description={t("按小时统计活动，定位高峰时段与离散工作模式。", "Activity by hour of day.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 条，其中{' '}
-            <strong>{workPct}%</strong> 在工作时段（9-18 点）。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("条，其中", " messages, ")}{' '}
+            <strong>{workPct}%</strong> {t("在工作时段（9-18 点）。", " during working hours (09:00–18:00).")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有可展示的工作时段分布。'
+          t("该时间范围内没有可展示的工作时段分布。", "No hourly data in this period.")
         )
       }
       height={340}
@@ -60,7 +61,7 @@ export function WorkHoursChart({ stats, loading }: { stats?: WorkHoursStats; loa
             <Tooltip
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
-              formatter={(v: number) => [v.toLocaleString(), '活动']}
+              formatter={(v: number) => [v.toLocaleString(), t("活动", "Activity")]}
             />
             <Bar dataKey="count" name="count" radius={[3, 3, 0, 0]}>
               {rows.map((r, i) => (
@@ -73,7 +74,7 @@ export function WorkHoursChart({ stats, loading }: { stats?: WorkHoursStats; loa
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有可展示的工作时段分布。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有可展示的工作时段分布。", "No hourly data in this period.")} />
       )}
     </ChartCard>
   )

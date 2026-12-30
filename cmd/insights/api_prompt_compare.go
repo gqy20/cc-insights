@@ -35,6 +35,7 @@ type cliPromptCompareDay struct {
 }
 
 type cliPromptCompareReport struct {
+	scanError   string
 	TimeRange   TimeRangeInfo             `json:"time_range"`
 	Filter      cliPromptCompareFilter    `json:"filter"`
 	Total       int                       `json:"total"`
@@ -54,6 +55,9 @@ func handlePromptCompareAPI(w http.ResponseWriter, r *http.Request) {
 	startedAt := time.Now()
 	force := r.URL.Query().Get("force") == "1" || strings.EqualFold(r.URL.Query().Get("force"), "true")
 	report := cachedPromptCompareReport(cfg, filter.TimeFilter, filter.Preset, filter.Project, filter.Start, filter.End, force)
+	localized := *report
+	localized.Insights = requestLocale(r).buildPromptCompareInsights(report)
+	report = &localized
 	sendJSON(w, interactiveAPIResponse{
 		Success: true,
 		Meta: apiMeta{
@@ -125,7 +129,8 @@ func buildPromptCompareReport(config Config, tf TimeFilter, preset string, proje
 		Daily:     []cliPromptCompareDay{},
 	}
 	if err != nil {
-		report.Insights = []string{"提示词统计失败：" + err.Error()}
+		report.scanError = err.Error()
+		report.Insights = locale(cfg.Language).buildPromptCompareInsights(report)
 		return report
 	}
 
@@ -186,31 +191,34 @@ func buildPromptCompareReport(config Config, tf TimeFilter, preset string, proje
 		}
 		return report.Channels[i].Provider < report.Channels[j].Provider
 	})
-	report.Insights = buildPromptCompareInsights(report)
+	report.Insights = locale(cfg.Language).buildPromptCompareInsights(report)
 	return report
 }
 
-func buildPromptCompareInsights(report *cliPromptCompareReport) []string {
+func (lang locale) buildPromptCompareInsights(report *cliPromptCompareReport) []string {
+	if report.scanError != "" {
+		return []string{lang.text("提示词统计失败：") + report.scanError}
+	}
 	insights := make([]string, 0, 3)
 	if report.Total == 0 {
-		return append(insights, "当前筛选下没有跨渠道人类提示词记录。")
+		return append(insights, lang.text("当前筛选下没有跨渠道人类提示词记录。"))
 	}
-	insights = append(insights, "当前筛选下共有 "+formatInt(report.Total)+" 条人类提示词。")
+	insights = append(insights, lang.text("当前筛选下共有 ")+formatInt(report.Total)+lang.text(" 条人类提示词。"))
 	if report.LatestDate != "" {
-		insights = append(insights, report.LatestDate+" 共 "+formatInt(report.LatestCount)+" 条。")
+		insights = append(insights, report.LatestDate+lang.text(" 共 ")+formatInt(report.LatestCount)+lang.text(" 条。"))
 	}
 	if len(report.Channels) > 0 {
 		top := report.Channels[0]
-		insights = append(insights, "最多渠道是 "+promptChannelLabel(top.Provider)+"，共 "+formatInt(top.Count)+" 条。")
+		insights = append(insights, lang.text("最多渠道是 ")+lang.promptChannelLabel(top.Provider)+lang.text("，共 ")+formatInt(top.Count)+lang.text(" 条。"))
 	}
 	return insights
 }
 
-func promptChannelLabel(provider string) string {
+func (lang locale) promptChannelLabel(provider string) string {
 	base, _, isSub := strings.Cut(provider, ":")
 	label := providerTitle(base)
 	if isSub {
-		return label + " 子代理"
+		return label + lang.text(" 子代理")
 	}
 	return label
 }

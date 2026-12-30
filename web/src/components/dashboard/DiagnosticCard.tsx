@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import type { DiagnosticFinding } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 
@@ -21,7 +22,7 @@ export function DiagnosticCard({ finding }: { finding: DiagnosticFinding }) {
         <span className="text-xs text-muted-foreground">{finding.category}</span>
         {finding.confidence && (
           <span className="ml-auto text-xs text-muted-foreground">
-            置信度 {finding.confidence}
+            {t("置信度", "Confidence")} {finding.confidence}
           </span>
         )}
       </div>
@@ -44,7 +45,7 @@ export function DiagnosticCard({ finding }: { finding: DiagnosticFinding }) {
         <ul className="mt-3 space-y-1 text-sm">
           {finding.actions.slice(0, 3).map((a, i) => (
             <li key={i} className="text-muted-foreground">
-              <span className="font-medium text-foreground">{a.target}</span>：{a.action}
+              <span className="font-medium text-foreground">{a.target}</span>{t('：', ': ')}{a.action}
             </li>
           ))}
         </ul>

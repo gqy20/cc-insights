@@ -34,9 +34,9 @@ const (
 // Windows/macOS 路径已在本机与官方布局核实；Linux 路径是 new-api 侧常见约定，
 // **未核实**，探测不到就静默跳过，不影响 transcript 主链路。
 func qoderStateDBCandidates() []string {
-	homeDir, _ := os.UserHomeDir()
+	homeDir, _ := insightsHomeDir()
 	var dirs []string
-	if appData := os.Getenv("APPDATA"); appData != "" {
+	if appData := os.Getenv("APPDATA"); appData != "" && cfg.demoRoot == "" {
 		dirs = append(dirs, filepath.Join(appData, qoderAppStorageName))
 	} else {
 		dirs = append(dirs, filepath.Join(homeDir, "AppData", "Roaming", qoderAppStorageName))

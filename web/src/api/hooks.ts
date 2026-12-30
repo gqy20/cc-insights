@@ -1,3 +1,4 @@
+import { language } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import type {
   OverviewData,
@@ -28,7 +29,7 @@ function toQuery(filters: Filters): string {
 }
 
 async function getJSON<T>(url: string): Promise<T> {
-  const res = await fetch(url)
+  const res = await fetch(url, { headers: { 'Accept-Language': language } })
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return (await res.json()) as T
 }

@@ -1,3 +1,4 @@
+import { demo, t } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useCommandCompare } from '@/api/hooks'
 import { useFilters } from '@/hooks/useFilters'
@@ -34,7 +35,7 @@ export function CommandComparePanel() {
   const [nonce, setNonce] = useState(0)
   const q = useCommandCompare(filters, true, nonce, nonce > 0)
   const [family, setFamily] = useState('')
-  const [onlyComparable, setOnlyComparable] = useState(true)
+  const [onlyComparable, setOnlyComparable] = useState(!demo)
 
   useEffect(() => {
     setNonce(0)
@@ -67,9 +68,9 @@ export function CommandComparePanel() {
     <Card>
       <CardHeader className="flex-row flex-nowrap items-center justify-between gap-3 space-y-0 border-b py-3">
         <div className="flex min-w-0 items-baseline gap-2">
-          <CardTitle className="shrink-0 text-base">跨渠道命令失败率</CardTitle>
+          <CardTitle className="shrink-0 text-base">{t("跨渠道命令失败率", "Command failure rates by provider")}</CardTitle>
           <span className="truncate text-xs text-muted-foreground">
-            同项目 × 同模型 × 同命令族，横向比较确认失败率。
+            {t("同项目 × 同模型 × 同命令族，横向比较确认失败率。", "Compare confirmed failures for the same project, model and command family.")}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -79,7 +80,7 @@ export function CommandComparePanel() {
             onClick={() => setNonce((n) => n + 1)}
             disabled={q.isFetching}
           >
-            刷新
+            {t("刷新", "Refresh")}
           </Button>
           {(q.data?.providers ?? []).map((provider) => {
             const cap = capabilityByProvider.get(provider)
@@ -89,7 +90,7 @@ export function CommandComparePanel() {
                 variant={cap?.failure_note ? 'warning' : 'secondary'}
                 className="font-mono"
                 title={cap
-                  ? `确认失败信号：${cap.confirmed_failure_signal}${cap.failure_note ? `；${cap.failure_note}` : ''}`
+                  ? `${t("确认失败信号：", "Confirmed failures: ")}${cap.confirmed_failure_signal}${cap.failure_note ? `；${cap.failure_note}` : ''}`
                   : undefined}
               >
                 {providerLabel(provider)}
@@ -104,9 +105,9 @@ export function CommandComparePanel() {
             value={family}
             onChange={(e) => setFamily(e.target.value)}
             className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="命令族筛选"
+            aria-label={t("命令族筛选", "Filter command families")}
           >
-            <option value="">全部命令族</option>
+            <option value="">{t("全部命令族", "All command families")}</option>
             {families.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -118,12 +119,12 @@ export function CommandComparePanel() {
             variant={onlyComparable ? 'default' : 'outline'}
             onClick={() => setOnlyComparable((v) => !v)}
           >
-            仅可对比分层
+            {t("仅可对比分层", "Comparable groups only")}
           </Button>
           <span className="text-xs text-muted-foreground">
-            显示 {limited.length.toLocaleString()} / {visible.length.toLocaleString()} 条
-            {q.data ? `，共 ${q.data.total_strata.toLocaleString()} 个分层` : ''}
-            {` · 样本门槛 ${minSample}`}
+            {t("显示", "Showing")} {limited.length.toLocaleString()} / {visible.length.toLocaleString()} {t("条", " rows")}
+            {q.data ? `${t("，共", " of ")} ${q.data.total_strata.toLocaleString()} ${t("个分层", " groups")}` : ''}
+            {` ${t("· 样本门槛", "· minimum sample")} ${minSample}`}
           </span>
         </div>
 
@@ -131,15 +132,15 @@ export function CommandComparePanel() {
           <table className="w-full text-sm">
             <thead className="bg-secondary text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">渠道</th>
-                <th className="px-3 py-2 text-left font-medium">项目</th>
-                <th className="px-3 py-2 text-left font-medium">模型</th>
-                <th className="px-3 py-2 text-left font-medium">命令族</th>
-                <th className="px-3 py-2 text-right font-medium">调用</th>
-                <th className="px-3 py-2 text-right font-medium">确认失败</th>
+                <th className="px-3 py-2 text-left font-medium">{t("渠道", "Provider")}</th>
+                <th className="px-3 py-2 text-left font-medium">{t("项目", "Project")}</th>
+                <th className="px-3 py-2 text-left font-medium">{t("模型", "Model")}</th>
+                <th className="px-3 py-2 text-left font-medium">{t("命令族", "Command families")}</th>
+                <th className="px-3 py-2 text-right font-medium">{t("调用", "Calls")}</th>
+                <th className="px-3 py-2 text-right font-medium">{t("确认失败", "Confirmed failures")}</th>
                 <th className="px-3 py-2 text-right font-medium">Missing</th>
-                <th className="px-3 py-2 text-right font-medium" title="复合命令失败，无法确定失败步骤">未归因</th>
-                <th className="px-3 py-2 text-left font-medium">失败率</th>
+                <th className="px-3 py-2 text-right font-medium" title={t("复合命令失败，无法确定失败步骤", "Could not identify which step failed in a compound command")}>{t("未归因", "Unattributed")}</th>
+                <th className="px-3 py-2 text-left font-medium">{t("失败率", "Failure rate")}</th>
                 <th className="px-3 py-2 text-left font-medium">95% CI</th>
               </tr>
             </thead>
@@ -155,17 +156,17 @@ export function CommandComparePanel() {
               ) : q.isError ? (
                 <tr>
                   <td colSpan={10} className="px-3 py-6 text-center text-destructive">
-                    对比数据加载失败。
+                    {t("对比数据加载失败。", "Could not load comparison.")}
                   </td>
                 </tr>
               ) : limited.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-3 py-6 text-center text-muted-foreground">
                     {rows.length === 0
-                      ? '当前时间范围内没有命令分层数据。'
+                      ? t("当前时间范围内没有命令分层数据。", "No command groups in this period.")
                       : onlyComparable
-                        ? '当前筛选下没有跨渠道可对比分层。请放宽项目/模型过滤，或关闭「仅可对比分层」。'
-                        : '没有符合当前命令族筛选的分层。'}
+                        ? t("当前筛选下没有跨渠道可对比分层。请放宽项目/模型过滤，或关闭「仅可对比分层」。", "No comparable groups. Broaden the project or model filters or show all groups.")
+                        : t("没有符合当前命令族筛选的分层。", "No groups match this command family.")}
                   </td>
                 </tr>
               ) : (
@@ -186,9 +187,9 @@ export function CommandComparePanel() {
                       {row.low_sample && (
                         <span
                           className="ml-1 text-[10px] text-warning"
-                          title={`调用数低于样本门槛 ${minSample}，不参与最高失败率结论`}
+                          title={`${t("调用数低于样本门槛", "Calls below minimum sample size ")} ${minSample}${t("，不参与最高失败率结论", ". Excluded from the highest failure rate ranking.")}`}
                         >
-                          样本少
+                          {t("样本少", "Small sample")}
                         </span>
                       )}
                     </td>
@@ -218,7 +219,7 @@ export function CommandComparePanel() {
 
         {visible.length > MAX_ROWS && (
           <p className="mt-2 text-xs text-muted-foreground">
-            仅显示前 {MAX_ROWS} 条，请用顶部项目/模型过滤或命令族下拉缩小范围。
+            {t("仅显示前", "Showing the first")} {MAX_ROWS} {t("条，请用顶部项目/模型过滤或命令族下拉缩小范围。", " rows. Narrow your selection using the project, model or family filters.")}
           </p>
         )}
 

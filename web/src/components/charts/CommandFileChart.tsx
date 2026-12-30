@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -32,19 +33,19 @@ export function CommandFileChart({
 
   return (
     <ChartCard
-      title="命令族"
-      description="Bash 命令族调用与失败率分布。"
+      title={t("命令族", "Command families")}
+      description={t("Bash 命令族调用与失败率分布。", "Bash command volume and failure rates by family.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 次调用，最高失败率族{' '}
-            <strong className="font-mono">{riskiest.family}</strong>（
-            {(riskiest.failure_rate ?? 0).toFixed(2)}%）。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("次调用，最高失败率族", " calls. Highest failure rate ")}{' '}
+            <strong className="font-mono">{riskiest.family}</strong>{t('（', ' (')}
+            {(riskiest.failure_rate ?? 0).toFixed(2)}%{t('）。', '). ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有命令族数据。'
+          t("该时间范围内没有命令族数据。", "No command families in this period.")
         )
       }
       height={380}
@@ -67,14 +68,14 @@ export function CommandFileChart({
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
               formatter={(v: number, n: string) =>
-                n === 'failure_rate' ? [`${(v as number).toFixed(2)}%`, '失败率'] : [v.toLocaleString(), '调用']
+                n === 'failure_rate' ? [`${(v as number).toFixed(2)}%`, t("失败率", "Failure rate")] : [v.toLocaleString(), t("调用", "Calls")]
               }
             />
             <Bar dataKey="call_count" name="call_count" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有命令族数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有命令族数据。", "No command families in this period.")} />
       )}
     </ChartCard>
   )

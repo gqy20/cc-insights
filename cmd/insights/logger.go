@@ -46,9 +46,12 @@ func InitLogger(logDir string) error {
 		outLogger: log.New(os.Stderr, "", 0),
 	}
 
+	if cfg.Demo {
+		appLogger.level = LogLevelError
+	}
 	// 确保日志目录存在
 	if err := os.MkdirAll(logDir, 0755); err != nil {
-		return fmt.Errorf("创建日志目录失败: %w", err)
+		return fmt.Errorf(tr("创建日志目录失败: %w"), err)
 	}
 
 	// 按日期命名日志文件：cc-insights-2026-06-11.log
@@ -57,14 +60,14 @@ func InitLogger(logDir string) error {
 
 	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
-		return fmt.Errorf("打开日志文件失败: %w", err)
+		return fmt.Errorf(tr("打开日志文件失败: %w"), err)
 	}
 	appLogger.file = f
 
 	// 文件日志只写文件；stderr 由 outLogger 单独负责。
 	appLogger.fileLogger = log.New(f, "", 0)
 
-	Info("日志系统初始化完成", "log_file", logFile)
+	Info(tr("日志系统初始化完成"), "log_file", logFile)
 	return nil
 }
 

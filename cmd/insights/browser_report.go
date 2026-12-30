@@ -95,14 +95,14 @@ func addBrowserGroup(m map[string]*browserCounts, key string, e browserEvent) {
 func browserStats(c Config, tf TimeFilter, domain, project string, limit int) (*browserReport, error) {
 	providers := browserProviders
 	if c.Provider == ProviderAll && c.DataDirExplicit {
-		return nil, fmt.Errorf("自定义数据目录需要指定单个渠道")
+		return nil, fmt.Errorf("%s", tr("自定义数据目录需要指定单个渠道"))
 	}
 	if c.Provider != ProviderAll {
 		switch c.Provider {
 		case ProviderClaude, ProviderCodex, ProviderDsh:
 			providers = []Provider{c.Provider}
 		default:
-			return nil, fmt.Errorf("AI 浏览器统计支持 codex、claude、dsh、all")
+			return nil, fmt.Errorf("%s", tr("AI 浏览器统计支持 codex、claude、dsh、all"))
 		}
 	}
 	domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
@@ -120,7 +120,7 @@ func browserStats(c Config, tf TimeFilter, domain, project string, limit int) (*
 			}
 			report.add(e)
 			addBrowserGroup(report.Providers, string(provider), e)
-			addBrowserGroup(report.Projects, strings.ToLower(firstNonEmpty(e.Project, "未记录")), e)
+			addBrowserGroup(report.Projects, strings.ToLower(firstNonEmpty(e.Project, tr("未记录"))), e)
 			addBrowserGroup(report.Tools, e.Tool, e)
 			addBrowserGroup(report.Days, e.At.Local().Format("2006-01-02"), e)
 			if e.Domain != "" {
@@ -180,10 +180,10 @@ var cmdNet = &Command{
 			return outputCLI(r, "json", os.Stdout)
 		}
 		if o.Format != "table" && o.Format != "markdown" && o.Format != "md" {
-			return fmt.Errorf("不支持的格式 %q", o.Format)
+			return fmt.Errorf(tr("不支持的格式 %q"), o.Format)
 		}
-		fmt.Printf("AI 浏览器导航 %d 次（成功 %d · 失败 %d · 未知 %d）\n可识别页面 %d · 域名 %d · 重复导航 %d · 无网址 %d\n浏览器交互 %d · 搜索 %d · 联网打开 %d · 页内查找 %d · 抓取 %d · 其他联网 %d\n\n", r.Navigate, r.NavigationSuccess, r.NavigationFailed, r.NavigationUnknown, r.UniquePages, r.UniqueDomains, r.RepeatNavigations, r.WithoutDomain, r.Interact, r.Search, r.Open, r.Find, r.Fetch, r.Other)
-		fmt.Println("| 渠道 | 导航 | 交互 | 搜索 | 联网打开 | 抓取 |\n|---|---:|---:|---:|---:|---:|")
+		fmt.Printf(tr("AI 浏览器导航 %d 次（成功 %d · 失败 %d · 未知 %d）\n可识别页面 %d · 域名 %d · 重复导航 %d · 无网址 %d\n浏览器交互 %d · 搜索 %d · 联网打开 %d · 页内查找 %d · 抓取 %d · 其他联网 %d\n\n"), r.Navigate, r.NavigationSuccess, r.NavigationFailed, r.NavigationUnknown, r.UniquePages, r.UniqueDomains, r.RepeatNavigations, r.WithoutDomain, r.Interact, r.Search, r.Open, r.Find, r.Fetch, r.Other)
+		fmt.Println(tr("| 渠道 | 导航 | 交互 | 搜索 | 联网打开 | 抓取 |\n|---|---:|---:|---:|---:|---:|"))
 		for _, p := range browserProviders {
 			if v := r.Providers[string(p)]; v != nil {
 				fmt.Printf("| %s | %d | %d | %d | %d | %d |\n", p, v.Navigate, v.Interact, v.Search, v.Open, v.Fetch)
@@ -203,13 +203,13 @@ var cmdNet = &Command{
 			return a > b
 		})
 		if len(hosts) > 0 {
-			fmt.Println("\n| 导航域名 | 尝试 | 成功 | 失败 | 未知 |\n|---|---:|---:|---:|---:|")
+			fmt.Println(tr("\n| 导航域名 | 尝试 | 成功 | 失败 | 未知 |\n|---|---:|---:|---:|---:|"))
 			for _, host := range hosts[:min(o.Limit, len(hosts))] {
 				count := r.Domains[host]
 				fmt.Printf("| %s | %d | %d | %d | %d |\n", host, count.Navigate, count.NavigationSuccess, count.NavigationFailed, count.NavigationUnknown)
 			}
 		}
-		fmt.Println("\n近期记录（导航优先）")
+		fmt.Println(tr("\n近期记录（导航优先）"))
 		for _, row := range r.Records {
 			fmt.Printf("%s  %s  %s  %s  %s  %q  %q\n", row.At.Local().Format("2006-01-02 15:04"), row.Provider, row.Kind, row.Status, firstNonEmpty(row.Domain, "—"), row.Project, row.Tool)
 		}

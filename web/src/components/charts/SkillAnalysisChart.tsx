@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -36,19 +37,19 @@ export function SkillAnalysisChart({
 
   return (
     <ChartCard
-      title="Skill 使用"
-      description="按 invocation_count 排序的 Skill 调用排行。"
+      title={t("Skill 使用", "Skill usage")}
+      description={t("按 invocation_count 排序的 Skill 调用排行。", "Skills ranked by invocation count.")}
       insight={
         has ? (
           <>
-            已安装 <strong>{installed}</strong> 个 Skill，共调用{' '}
-            <strong>{total.toLocaleString()}</strong> 次；最频繁{' '}
-            <strong className="font-mono">{rows[0].name}</strong>（{rows[0].invocation_count}）。
+            {t("已安装", "Installed")} <strong>{installed}</strong> {t("个 Skill，共调用", " skills, calls ")}{' '}
+            <strong>{total.toLocaleString()}</strong> {t("次；最频繁", " times. Most frequent")}{' '}
+            <strong className="font-mono">{rows[0].name}</strong>{t('（', ' (')}{rows[0].invocation_count}{t('）。', '). ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Skill 调用。'
+          t("该时间范围内没有 Skill 调用。", "No skill invocations in this period.")
         )
       }
       height={340}
@@ -70,13 +71,13 @@ export function SkillAnalysisChart({
             <Tooltip
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
-              formatter={(v: number) => [v.toLocaleString(), '调用']}
+              formatter={(v: number) => [v.toLocaleString(), t("调用", "Calls")]}
             />
-            <Bar dataKey="invocation_count" name="调用" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="invocation_count" name={t("调用", "Calls")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Skill 调用。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Skill 调用。", "No skill invocations in this period.")} />
       )}
     </ChartCard>
   )

@@ -14,7 +14,7 @@ var allMergeProviderList = []Provider{ProviderClaude, ProviderCodex, ProviderOpe
 // loadMergedAllProvidersCache 加载所有可用 provider 的缓存并合并。
 func loadMergedAllProvidersCache() (*CacheFile, error) {
 	if cfg.DataDirExplicit {
-		return nil, fmt.Errorf("--provider all 不支持自定义 --data（各渠道使用各自默认数据目录）")
+		return nil, fmt.Errorf("%s", tr("--provider all 不支持自定义 --data（各渠道使用各自默认数据目录）"))
 	}
 	merged := &CacheFile{}
 	included := make([]string, 0, len(allMergeProviderList))
@@ -25,7 +25,7 @@ func loadMergedAllProvidersCache() (*CacheFile, error) {
 		sub.DataDirExplicit = false
 		cache, err := refreshCacheForConfig(sub, false)
 		if err != nil {
-			Warn("合并视图跳过 provider", "provider", string(provider), "error", err.Error())
+			Warn(tr("合并视图跳过 provider"), "provider", string(provider), "error", err.Error())
 			continue
 		}
 		if cache == nil || len(cache.DailyStats) == 0 {
@@ -35,11 +35,11 @@ func loadMergedAllProvidersCache() (*CacheFile, error) {
 		included = append(included, string(provider))
 	}
 	if len(merged.sources) == 0 {
-		return nil, fmt.Errorf("未发现任何可用数据源（claude/codex/opencode/pi/zcode/qoder/dsh）")
+		return nil, fmt.Errorf("%s", tr("未发现任何可用数据源（claude/codex/opencode/pi/zcode/qoder/dsh）"))
 	}
 	merged.Provider = string(ProviderAll)
 	merged.BuildID = "all:" + fmt.Sprint(included)
-	Info("合并视图", "providers", fmt.Sprint(included))
+	Info(tr("合并视图"), "providers", fmt.Sprint(included))
 	return merged, nil
 }
 

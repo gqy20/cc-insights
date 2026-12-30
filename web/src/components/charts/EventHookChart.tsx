@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -34,18 +35,18 @@ export function EventHookChart({
 
   return (
     <ChartCard
-      title="事件类型"
-      description="按类型聚合的运行事件量，含 hook/skill 信号。"
+      title={t("事件类型", "Event types")}
+      description={t("按类型聚合的运行事件量，含 hook/skill 信号。", "Runtime events including hooks and skills.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 事件，最频繁{' '}
-            <strong className="font-mono">{top.type}</strong>（{top.count.toLocaleString()}）。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("事件，最频繁", " events. Most frequent")}{' '}
+            <strong className="font-mono">{top.type}</strong>{t('（', ' (')}{top.count.toLocaleString()}{t('）。', '). ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有事件数据。'
+          t("该时间范围内没有事件数据。", "No events in this period.")
         )
       }
       height={340}
@@ -65,11 +66,11 @@ export function EventHookChart({
               axisLine={false}
             />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgb(var(--accent) / 0.3)' }} />
-            <Bar dataKey="count" name="次数" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="count" name={t("次数", "Count")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有事件数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有事件数据。", "No events in this period.")} />
       )}
     </ChartCard>
   )

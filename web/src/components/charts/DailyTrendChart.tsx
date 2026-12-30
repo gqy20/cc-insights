@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   CartesianGrid,
   Legend,
@@ -35,26 +36,26 @@ export function DailyTrendChart({ trend, loading }: Props) {
 
   return (
     <ChartCard
-      title="每日活动与缓存趋势"
-      description="按日期汇总消息量，并叠加缓存读占比，观察活跃峰值与缓存复用走势。"
+      title={t("每日活动与缓存趋势", "Daily activity and cache trends")}
+      description={t("按日期汇总消息量，并叠加缓存读占比，观察活跃峰值与缓存复用走势。", "Compare daily message volume with the share of input read from cache.")}
       insight={
         hasData ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 条，日均{' '}
-            <strong>{avg.toLocaleString()}</strong>，峰值在{' '}
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("条，日均", " messages, daily average ")}{' '}
+            <strong>{avg.toLocaleString()}</strong>{t("，峰值在", ". Peak")}{' '}
             <strong>{trend.dates[peakIdx]}</strong>
             {hasCache ? (
               <>
-                ，最近一天缓存读占比 <strong>{latestRatio.toFixed(1)}%</strong>。
+                {t("，最近一天缓存读占比", ". Latest cache read share ")} <strong>{latestRatio.toFixed(1)}%</strong>{t('。', '. ')}
               </>
             ) : (
-              '。'
+              t('。', '.')
             )}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有活动消息。'
+          t("该时间范围内没有活动消息。", "No messages in this period.")
         )
       }
     >
@@ -100,7 +101,7 @@ export function DailyTrendChart({ trend, loading }: Props) {
               }}
               labelStyle={{ color: 'rgb(var(--foreground))' }}
               formatter={(value: number, name: string) =>
-                name === '缓存读占比' ? [`${Number(value).toFixed(1)}%`, name] : [value, name]
+                name === t("缓存读占比", "Cache read share") ? [`${Number(value).toFixed(1)}%`, name] : [value, name]
               }
             />
             <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -108,7 +109,7 @@ export function DailyTrendChart({ trend, loading }: Props) {
               yAxisId="messages"
               type="monotone"
               dataKey="count"
-              name="消息数"
+              name={t("消息数", "Messages")}
               stroke="rgb(var(--primary))"
               strokeWidth={2}
               dot={false}
@@ -119,7 +120,7 @@ export function DailyTrendChart({ trend, loading }: Props) {
                 yAxisId="cache"
                 type="monotone"
                 dataKey="cacheRatio"
-                name="缓存读占比"
+                name={t("缓存读占比", "Cache read share")}
                 stroke="rgb(22 163 74)"
                 strokeWidth={2}
                 strokeDasharray="4 3"
@@ -130,7 +131,7 @@ export function DailyTrendChart({ trend, loading }: Props) {
           </LineChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有活动消息。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有活动消息。", "No messages in this period.")} />
       )}
     </ChartCard>
   )

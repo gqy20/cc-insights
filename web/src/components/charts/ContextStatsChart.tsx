@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ContextAnalysisData } from '@/api/types'
 import { ChartCard, ChartEmpty } from './ChartCard'
@@ -34,9 +35,9 @@ export function ContextStatsChart({
 
   // 各 provider 的 input 是否含缓存已在后端归一，这里直接用 totals 拆分。
   const rows = [
-    { key: '输入', value: data?.total_input_tokens ?? 0 },
-    { key: '缓存读', value: data?.total_cached_input_tokens ?? 0 },
-    { key: '缓存写', value: data?.total_cache_creation_tokens ?? 0 },
+    { key: t("输入", "Input"), value: data?.total_input_tokens ?? 0 },
+    { key: t("缓存读", "Cache reads"), value: data?.total_cached_input_tokens ?? 0 },
+    { key: t("缓存写", "Cache writes"), value: data?.total_cache_creation_tokens ?? 0 },
     { key: 'reasoning', value: data?.total_reasoning_tokens ?? 0 },
   ]
   const cacheHit = data?.cache_hit_rate ?? 0
@@ -44,33 +45,33 @@ export function ContextStatsChart({
 
   return (
     <ChartCard
-      title="上下文质量"
-      description="缓存命中、压缩与输入规模（cost_analysis.context）"
+      title={t("上下文质量", "Context quality")}
+      description={t("缓存命中、压缩与输入规模（cost_analysis.context）", "Cache hits, compaction and input size")}
       height={220}
     >
       {!has ? (
-        <ChartEmpty text="当前渠道无上下文统计信号" />
+        <ChartEmpty text={t("当前渠道无上下文统计信号", "No context statistics for this provider")} />
       ) : (
         <div className="flex h-full flex-col gap-3">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="rounded-md border p-3">
-              <div className="text-muted-foreground">缓存命中率</div>
+              <div className="text-muted-foreground">{t("缓存命中率", "Cache hit rate")}</div>
               <div className="mt-1 font-mono text-lg font-semibold">{cacheHit.toFixed(1)}%</div>
             </div>
             <div className="rounded-md border p-3">
-              <div className="text-muted-foreground">上下文压缩</div>
+              <div className="text-muted-foreground">{t("上下文压缩", "Compactions")}</div>
               <div className="mt-1 font-mono text-lg font-semibold">
-                {data?.context_compactions ?? 0} 次
+                {data?.context_compactions ?? 0} {t("次", " times")}
               </div>
             </div>
             <div className="rounded-md border p-3">
-              <div className="text-muted-foreground">平均输入 / 最大输入</div>
+              <div className="text-muted-foreground">{t("平均输入 / 最大输入", "Average / peak input")}</div>
               <div className="mt-1 font-mono text-lg font-semibold">
                 {compact(data?.avg_input_tokens ?? 0)} / {compact(data?.max_input_tokens ?? 0)}
               </div>
             </div>
             <div className="rounded-md border p-3">
-              <div className="text-muted-foreground">reasoning 输出占比</div>
+              <div className="text-muted-foreground">{t("reasoning 输出占比", "Reasoning share of output")}</div>
               <div className="mt-1 font-mono text-lg font-semibold">{reasoningRatio.toFixed(1)}%</div>
             </div>
           </div>

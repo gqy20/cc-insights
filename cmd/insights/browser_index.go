@@ -96,7 +96,7 @@ func loadBrowserEvents(config Config, provider Provider) ([]browserEvent, error)
 		if version != schema || !ok || prior.size != f.Size || prior.stamp != f.ModTime || json.Unmarshal(prior.raw, &events) != nil {
 			events, err = scanBrowserLog(provider, key)
 			if err != nil {
-				return nil, fmt.Errorf("%s 日志读取失败: %w", provider, err)
+				return nil, fmt.Errorf(tr("%s 日志读取失败: %w"), provider, err)
 			}
 			raw, err := json.Marshal(events)
 			if err != nil {

@@ -6,6 +6,10 @@ import (
 )
 
 func buildCLISessionReport(data *DashboardData, opts cliOptions) cliSessionReport {
+	return locale(cfg.Language).buildCLISessionReport(data, opts)
+}
+
+func (lang locale) buildCLISessionReport(data *DashboardData, opts cliOptions) cliSessionReport {
 	report := cliSessionReport{
 		Provider:  data.Provider,
 		TimeRange: data.TimeRange,
@@ -19,7 +23,7 @@ func buildCLISessionReport(data *DashboardData, opts cliOptions) cliSessionRepor
 		report.TotalSessions = len(sessions)
 		report.LongRunning = limitSlice(filterSessionItems(data.SessionAnalysis.LongRunning, report.Filter), opts.Limit)
 		report.TopFailures = limitSlice(filterSessionItems(data.SessionAnalysis.TopFailures, report.Filter), opts.Limit)
-		report.SessionDiagnostics = buildSessionDiagnostics(data, report.LongRunning, report.TopFailures, report.Filter, opts.Limit)
+		report.SessionDiagnostics = lang.buildSessionDiagnostics(data, report.LongRunning, report.TopFailures, report.Filter, opts.Limit)
 		report.Outcomes = data.SessionAnalysis.Outcomes
 		report.QueueOperations = limitSlice(data.SessionAnalysis.QueueOperations, opts.Limit)
 	}
@@ -48,11 +52,11 @@ func buildCLISessionReport(data *DashboardData, opts cliOptions) cliSessionRepor
 	} else if data.EventAnalysis != nil {
 		report.Hooks = limitSlice(data.EventAnalysis.Hooks, opts.Limit)
 	}
-	report.Insights = buildSessionInsights(report)
+	report.Insights = lang.buildSessionInsights(report)
 	return report
 }
 
-func buildSessionDiagnostics(data *DashboardData, longRunning, topFailures []SessionAnalysisItem, filter cliSessionReportFilter, limit int) []cliSessionDiagnostic {
+func (lang locale) buildSessionDiagnostics(data *DashboardData, longRunning, topFailures []SessionAnalysisItem, filter cliSessionReportFilter, limit int) []cliSessionDiagnostic {
 	if data == nil {
 		return nil
 	}
@@ -113,7 +117,7 @@ func buildSessionDiagnostics(data *DashboardData, longRunning, topFailures []Ses
 			Reasons:          topFailureReasonsForSession(failuresBySession[item.SessionID], 3),
 			Tools:            topFailureToolsForSession(failuresBySession[item.SessionID], 3),
 			Signals:          sessionDiagnosticSignals(item),
-			NextSteps:        sessionDiagnosticNextSteps(item, data.TimeRange),
+			NextSteps:        lang.sessionDiagnosticNextSteps(item, data.TimeRange),
 		}
 		if item.ToolCallCount > 0 {
 			diag.FailureRate = float64(item.ToolFailureCount) / float64(item.ToolCallCount) * 100
@@ -169,14 +173,14 @@ func sessionDiagnosticSignals(item SessionAnalysisItem) []string {
 	return signals
 }
 
-func sessionDiagnosticNextSteps(item SessionAnalysisItem, tr TimeRangeInfo) []diagnosticCommand {
+func (lang locale) sessionDiagnosticNextSteps(item SessionAnalysisItem, tr TimeRangeInfo) []diagnosticCommand {
 	rangeArg := sessionDrilldownRangeArg(tr)
 	steps := []diagnosticCommand{
-		{Label: "Session 详情", Command: fmt.Sprintf("cc-insights ses %s --session %s -n 10", rangeArg, item.SessionID)},
-		{Label: "失败样例", Command: fmt.Sprintf("cc-insights why %s --session %s -n 10", rangeArg, item.SessionID)},
+		{Label: lang.text("Session 详情"), Command: lang.cliBase() + fmt.Sprintf(" ses %s --session %s -n 10", rangeArg, item.SessionID)},
+		{Label: lang.text("失败样例"), Command: lang.cliBase() + fmt.Sprintf(" why %s --session %s -n 10", rangeArg, item.SessionID)},
 	}
 	if item.ToolFailureCount > 0 {
-		steps = append(steps, diagnosticCommand{Label: "失败聚合", Command: fmt.Sprintf("cc-insights err %s -n 20", rangeArg)})
+		steps = append(steps, diagnosticCommand{Label: lang.text("失败聚合"), Command: lang.cliBase() + fmt.Sprintf(" err %s -n 20", rangeArg)})
 	}
 	return steps
 }
@@ -254,31 +258,31 @@ func sessionHooksForID(sessions, topFailures, longRunning []SessionAnalysisItem,
 	return nil
 }
 
-func buildSessionInsights(report cliSessionReport) []string {
+func (lang locale) buildSessionInsights(report cliSessionReport) []string {
 	insights := []string{}
 	if report.TotalSessions == 0 {
 		// hooks 是全局 event 维度，不受 session/project 过滤约束：有失败时仍单独报告。
-		if msg := hookFailureInsight(report.Hooks); msg != "" {
+		if msg := lang.hookFailureInsight(report.Hooks); msg != "" {
 			return []string{msg}
 		}
-		return []string{"当前过滤条件没有匹配到 session。"}
+		return []string{lang.text("当前过滤条件没有匹配到 session。")}
 	}
-	insights = append(insights, fmt.Sprintf("匹配到 %s 个 session。", formatInt(report.TotalSessions)))
+	insights = append(insights, fmt.Sprintf(lang.text("匹配到 %s 个 session。"), formatInt(report.TotalSessions)))
 	if len(report.LongRunning) > 0 {
 		top := report.LongRunning[0]
-		insights = append(insights, fmt.Sprintf("最长 session 是 %s，耗时 %s。", top.SessionID, formatDurationMs(top.DurationMs)))
+		insights = append(insights, fmt.Sprintf(lang.text("最长 session 是 %s，耗时 %s。"), top.SessionID, formatDurationMs(top.DurationMs)))
 	}
 	if len(report.TopFailures) > 0 {
 		top := report.TopFailures[0]
-		insights = append(insights, fmt.Sprintf("失败最多 session 是 %s，工具失败 %s 次。", top.SessionID, formatInt(top.ToolFailureCount)))
+		insights = append(insights, fmt.Sprintf(lang.text("失败最多 session 是 %s，工具失败 %s 次。"), top.SessionID, formatInt(top.ToolFailureCount)))
 	}
 	if report.PlanLifecycle.EntryCount > 0 {
-		insights = append(insights, fmt.Sprintf("Plan 进入 %s 次，退出 %s 次。", formatInt(report.PlanLifecycle.EntryCount), formatInt(report.PlanLifecycle.ExitCount)))
+		insights = append(insights, fmt.Sprintf(lang.text("Plan 进入 %s 次，退出 %s 次。"), formatInt(report.PlanLifecycle.EntryCount), formatInt(report.PlanLifecycle.ExitCount)))
 	}
-	if msg := hookFailureInsight(report.Hooks); msg != "" {
+	if msg := lang.hookFailureInsight(report.Hooks); msg != "" {
 		insights = append(insights, msg)
 	}
-	if msg := sessionHookFailureInsight(report.SessionHooks); msg != "" {
+	if msg := lang.sessionHookFailureInsight(report.SessionHooks); msg != "" {
 		insights = append(insights, msg)
 	}
 	return insights
@@ -286,19 +290,19 @@ func buildSessionInsights(report cliSessionReport) []string {
 
 // hookFailureInsight 返回失败数最多的 hook 的洞察文案；无失败时返回空串。
 // hooks 已由 finalize 按（错误数, 总次数）排序，故取首项。
-func hookFailureInsight(hooks []HookStatItem) string {
+func (lang locale) hookFailureInsight(hooks []HookStatItem) string {
 	if len(hooks) == 0 || hooks[0].ErrorCount == 0 {
 		return ""
 	}
 	top := hooks[0]
-	return fmt.Sprintf("最不稳定 hook 是 %s，失败 %s 次（失败率 %.1f%%）。", top.HookName, formatInt(top.ErrorCount), top.FailureRate)
+	return fmt.Sprintf(lang.text("最不稳定 hook 是 %s，失败 %s 次（失败率 %.1f%%）。"), top.HookName, formatInt(top.ErrorCount), top.FailureRate)
 }
 
 // sessionHookFailureInsight 针对单 session 的 hook 明细给出洞察。
-func sessionHookFailureInsight(hooks []SessionHookStat) string {
+func (lang locale) sessionHookFailureInsight(hooks []SessionHookStat) string {
 	if len(hooks) == 0 || hooks[0].ErrorCount == 0 {
 		return ""
 	}
 	top := hooks[0]
-	return fmt.Sprintf("该 session 中 %s hook 失败 %s 次（失败率 %.1f%%）。", top.HookName, formatInt(top.ErrorCount), top.FailureRate)
+	return fmt.Sprintf(lang.text("该 session 中 %s hook 失败 %s 次（失败率 %.1f%%）。"), top.HookName, formatInt(top.ErrorCount), top.FailureRate)
 }

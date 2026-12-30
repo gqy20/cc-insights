@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -29,23 +30,23 @@ export function SessionChart({ stats, loading }: { stats?: SessionStats; loading
 
   return (
     <ChartCard
-      title="Session 趋势"
-      description="每日 Session 数，识别活跃日与空档。"
+      title={t("Session 趋势", "Session trends")}
+      description={t("每日 Session 数，识别活跃日与空档。", "Sessions per day.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> Session
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> Session
             {peak && (
               <>
-                ，峰值 <strong>{peak}</strong>（{peakCount ?? 0}）
+                {t("，峰值", ". Peak ")} <strong>{peak}</strong>{t('（', ' (')}{peakCount ?? 0}{t('）', ')')}
               </>
             )}
-            。
+            {t('。', '. ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Session 数据。'
+          t("该时间范围内没有 Session 数据。", "No sessions in this period.")
         )
       }
       height={300}
@@ -61,7 +62,7 @@ export function SessionChart({ stats, loading }: { stats?: SessionStats; loading
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Session 数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Session 数据。", "No sessions in this period.")} />
       )}
     </ChartCard>
   )

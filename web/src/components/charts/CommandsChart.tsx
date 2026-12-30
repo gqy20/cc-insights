@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -26,17 +27,17 @@ export function CommandsChart({ data, loading }: { data?: CommandStat[]; loading
   return (
     <ChartCard
       title="Slash Commands"
-      description="常用命令与调用占比，判断日常工作入口。"
+      description={t("常用命令与调用占比，判断日常工作入口。", "Frequent commands and their share of usage.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 次调用，最频繁{' '}
-            <strong className="font-mono">{topCmd.command}</strong>（{topCmd.count} 次）。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("次调用，最频繁", " calls. Most frequent")}{' '}
+            <strong className="font-mono">{topCmd.command}</strong>{t('（', ' (')}{topCmd.count} {t("次）。", " times).")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Slash Command 调用。'
+          t("该时间范围内没有 Slash Command 调用。", "No slash commands in this period.")
         )
       }
       height={420}
@@ -56,11 +57,11 @@ export function CommandsChart({ data, loading }: { data?: CommandStat[]; loading
               axisLine={false}
             />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgb(var(--accent) / 0.3)' }} />
-            <Bar dataKey="count" name="次数" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="count" name={t("次数", "Count")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Slash Command 调用。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Slash Command 调用。", "No slash commands in this period.")} />
       )}
     </ChartCard>
   )

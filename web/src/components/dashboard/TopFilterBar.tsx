@@ -1,3 +1,4 @@
+import { demo, t } from '@/i18n'
 import { useDashboardData } from '@/api/hooks'
 import { useFilters } from '@/hooks/useFilters'
 import type { Filters } from '@/api/types'
@@ -33,19 +34,21 @@ export function TopFilterBar() {
       >
         <option value="claude">Claude Code</option>
         <option value="codex">Codex</option>
-        <option value="opencode">OpenCode</option>
-        <option value="pi">Pi</option>
-        <option value="zcode">ZCode</option>
-        <option value="qoder">Qoder</option>
-      <option value="dsh">DeepSeek Harness</option>
-        <option value="all">全渠道合并</option>
+        {!demo && (<>
+          <option value="opencode">OpenCode</option>
+          <option value="pi">Pi</option>
+          <option value="zcode">ZCode</option>
+          <option value="qoder">Qoder</option>
+          <option value="dsh">DeepSeek Harness</option>
+        </>)}
+        <option value="all">{t("全渠道合并", "All providers")}</option>
       </select>
 
       <input
         type="search"
         value={filters.project ?? ''}
         onChange={(e) => setFilters({ project: e.target.value || undefined } as Partial<Filters>)}
-        placeholder="项目过滤"
+        placeholder={t("项目过滤", "Filter projects")}
         className={fieldClass}
       />
 
@@ -54,7 +57,7 @@ export function TopFilterBar() {
         onChange={(e) => setFilters({ tool: e.target.value || undefined } as Partial<Filters>)}
         className={fieldClass}
       >
-        <option value="">全部工具</option>
+        <option value="">{t("全部工具", "All tools")}</option>
         {tools.map((t) => (
           <option key={t} value={t}>
             {t}
@@ -67,7 +70,7 @@ export function TopFilterBar() {
         onChange={(e) => setFilters({ model: e.target.value || undefined } as Partial<Filters>)}
         className={fieldClass}
       >
-        <option value="">全部模型</option>
+        <option value="">{t("全部模型", "All models")}</option>
         {models.map((m) => (
           <option key={m.value} value={m.value}>
             {m.label}
@@ -80,7 +83,7 @@ export function TopFilterBar() {
         onChange={(e) => setFilters({ reason: e.target.value || undefined } as Partial<Filters>)}
         className={fieldClass}
       >
-        <option value="">全部原因</option>
+        <option value="">{t("全部原因", "All reasons")}</option>
         {reasons.map((r) => (
           <option key={r} value={r}>
             {r}
@@ -96,7 +99,7 @@ export function TopFilterBar() {
             setFilters({ project: undefined, tool: undefined, model: undefined, reason: undefined })
           }
         >
-          清空
+          {t("清空", "Clear")}
         </Button>
       )}
     </div>

@@ -50,14 +50,14 @@ func logCachePhase(phase string, started time.Time) time.Time {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	now := time.Now()
-	Info("缓存阶段", "phase", phase, "elapsed_ms", now.Sub(started).Milliseconds(), "heap_mib", mem.HeapAlloc>>20)
+	Info(tr("缓存阶段"), "phase", phase, "elapsed_ms", now.Sub(started).Milliseconds(), "heap_mib", mem.HeapAlloc>>20)
 	return now
 }
 
 func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) {
 	buildStartedAt := time.Now()
 	buildID := buildStartedAt.UTC().Format("20060102T150405.000000000Z")
-	Info("开始构建完整缓存")
+	Info(tr("开始构建完整缓存"))
 
 	dataDir := cb.DataDir
 	if dataDir == "" {
@@ -66,7 +66,7 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 	provider := resolveProvider(cb.Provider, dataDir)
 	rulesHash, err := currentBashRulesHash()
 	if err != nil {
-		return nil, fmt.Errorf("加载 Bash 规则失败: %w", err)
+		return nil, fmt.Errorf(tr("加载 Bash 规则失败: %w"), err)
 	}
 
 	var priorMessages int
@@ -84,17 +84,17 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 	defer writer.close()
 	aggregate, reused, parsed, err := cb.buildProjectAggregateIncremental(dataDir, previous, writer)
 	if err != nil {
-		return nil, fmt.Errorf("解析项目数据失败: %w", err)
+		return nil, fmt.Errorf(tr("解析项目数据失败: %w"), err)
 	}
 	if reused > 0 || parsed > 0 {
-		Info("项目文件处理完成", "reused", reused, "parsed", parsed)
+		Info(tr("项目文件处理完成"), "reused", reused, "parsed", parsed)
 	}
 
 	phaseStart := logCachePhase("aggregate", buildStartedAt)
 	// 数据护栏：重建结果为空但旧缓存有数据时拒绝落盘，
 	// 防御并发/异常路径把好缓存清成空缓存（要清空请删除缓存文件或 force）。
 	if aggregate.EmptyMessages() && priorMessages > 0 {
-		return nil, fmt.Errorf("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件", priorMessages)
+		return nil, fmt.Errorf(tr("重建结果为空（0 消息）但旧缓存有 %d 条，拒绝覆盖；如确需清空请手动删除缓存文件"), priorMessages)
 	}
 
 	// 从已解析的 aggregate 中提取会话统计（无需重新遍历 projects 文件）
@@ -254,16 +254,16 @@ func (cb *CacheBuilder) buildFullCache(previous *CacheFile) (*CacheFile, error) 
 	}
 	phaseStart = logCachePhase("summarize", phaseStart)
 	if err := writer.publish(cache); err != nil {
-		return nil, fmt.Errorf("保存缓存失败: %w", err)
+		return nil, fmt.Errorf(tr("保存缓存失败: %w"), err)
 	}
 	logCachePhase("save", phaseStart)
 	summary := cacheSummary(cache)
 	if err := summary.SaveDiagnostics(diagnosticsCachePath(cb.CachePath)); err != nil {
-		Warn("保存诊断摘要失败", "error", err.Error())
+		Warn(tr("保存诊断摘要失败"), "error", err.Error())
 	}
 	summary.storePath = cb.CachePath
 	summary.fileIndex = writer.index.Files
-	Info("缓存构建完成", "messages", cache.TotalMessages, "sessions", cache.TotalSessions)
+	Info(tr("缓存构建完成"), "messages", cache.TotalMessages, "sessions", cache.TotalSessions)
 	return &summary, nil
 }
 
@@ -277,12 +277,12 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 		return loadMergedAllProvidersCache()
 	}
 	if err := os.MkdirAll(config.CacheDir, 0755); err != nil {
-		return nil, fmt.Errorf("创建缓存目录失败: %w", err)
+		return nil, fmt.Errorf(tr("创建缓存目录失败: %w"), err)
 	}
 
 	cachePath := cachePathForConfig(config)
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0755); err != nil {
-		return nil, fmt.Errorf("创建 provider 缓存目录失败: %w", err)
+		return nil, fmt.Errorf(tr("创建 provider 缓存目录失败: %w"), err)
 	}
 	builder := &CacheBuilder{
 		CachePath: cachePath,
@@ -297,7 +297,7 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 		before, _ = os.Stat(cachePath)
 		cache, _ = loadCacheHeader(cachePath)
 		if !builder.needsRebuild(cache) {
-			Info("使用现有缓存", "cache_path", cachePath)
+			Info(tr("使用现有缓存"), "cache_path", cachePath)
 			return cache, nil
 		}
 	}
@@ -316,15 +316,15 @@ func refreshCacheForConfig(config Config, force bool) (*CacheFile, error) {
 	}
 	if force || builder.needsRebuild(cache) {
 		logCachePhase("load_and_lock", loadStarted)
-		Info("正在构建缓存...", "cache_path", cachePath, "force", force)
+		Info(tr("正在构建缓存..."), "cache_path", cachePath, "force", force)
 		start := time.Now()
 		cache, err = builder.buildFullCache(cache)
 		if err != nil {
-			return nil, fmt.Errorf("构建缓存失败: %w", err)
+			return nil, fmt.Errorf(tr("构建缓存失败: %w"), err)
 		}
-		Info("缓存构建完成", "duration_sec", time.Since(start).Seconds())
+		Info(tr("缓存构建完成"), "duration_sec", time.Since(start).Seconds())
 	}
-	Info("缓存已加载",
+	Info(tr("缓存已加载"),
 		"provider", cache.Provider,
 		"messages", cache.TotalMessages,
 		"sessions", cache.TotalSessions,
@@ -362,14 +362,14 @@ func acquireCacheBuildLock(cachePath string) (*cacheBuildLock, error) {
 			return l, nil
 		}
 		if !os.IsExist(err) {
-			return nil, fmt.Errorf("创建缓存锁失败: %w", err)
+			return nil, fmt.Errorf(tr("创建缓存锁失败: %w"), err)
 		}
 		if staleCacheLock(lockPath, 10*time.Minute) {
 			_ = os.Remove(lockPath)
 			continue
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("等待缓存构建锁超时: %s", lockPath)
+			return nil, fmt.Errorf(tr("等待缓存构建锁超时: %s"), lockPath)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -382,14 +382,14 @@ func waitCacheBuildLockReleased(cachePath string) error {
 		if _, err := os.Stat(lockPath); os.IsNotExist(err) {
 			return nil
 		} else if err != nil {
-			return fmt.Errorf("检查缓存锁失败: %w", err)
+			return fmt.Errorf(tr("检查缓存锁失败: %w"), err)
 		}
 		if staleCacheLock(lockPath, 10*time.Minute) {
 			_ = os.Remove(lockPath)
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("等待缓存构建锁超时: %s", lockPath)
+			return fmt.Errorf(tr("等待缓存构建锁超时: %s"), lockPath)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -489,17 +489,17 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previou
 	}
 	if provider == ProviderCodex {
 		if err := recordCodexSQLiteHooksLocked(aggregate, dataDir, TimeFilter{}); err != nil {
-			Warn("Codex hook SQLite 扫描失败", "error", err.Error())
+			Warn(tr("Codex hook SQLite 扫描失败"), "error", err.Error())
 		}
 	}
 	// qoder 状态库在 AppData 下（不在 --data 目录里），只补 transcript 没有的 turn 级信号。
 	if provider == ProviderQoder {
 		if dbPath := qoderStateDBPath(); dbPath != "" {
 			if err := recordQoderStateDBLocked(aggregate, dbPath, TimeFilter{}); err != nil {
-				Warn("Qoder 状态库扫描失败", "path", dbPath, "error", err.Error())
+				Warn(tr("Qoder 状态库扫描失败"), "path", dbPath, "error", err.Error())
 			}
 			if err := recordQoderContextCategories(aggregate, dbPath, TimeFilter{}); err != nil {
-				Warn("Qoder 上下文构成读取失败", "path", dbPath, "error", err.Error())
+				Warn(tr("Qoder 上下文构成读取失败"), "path", dbPath, "error", err.Error())
 			}
 		}
 	}
@@ -509,7 +509,7 @@ func (cb *CacheBuilder) buildProjectAggregateIncremental(dataDir string, previou
 	// qoder 的 tasks/<sessionID>/N.json 与 claude 同构（status 值一致），共用扫描。
 	if provider == ProviderClaude || provider == ProviderQoder {
 		if err := recordClaudeTasksIntoAgg(dataDir, aggregate); err != nil {
-			Warn("tasks/ 目录扫描失败", "error", err.Error())
+			Warn(tr("tasks/ 目录扫描失败"), "error", err.Error())
 		}
 	}
 
@@ -672,7 +672,7 @@ func parseProjectFilesForCache(provider Provider, files []projectFileInfo, cache
 					// 新版 opencode：sqlite 单库数据源（与 zcode 同机制）。
 					fileAggregate := newProjectAggregate()
 					if err := parseOpenCodeDBAggregate(info.AbsPath, TimeFilter{}, fileAggregate); err != nil {
-						Warn("opencode db 解析失败", "path", info.AbsPath, "error", err.Error())
+						Warn(tr("opencode db 解析失败"), "path", info.AbsPath, "error", err.Error())
 					}
 					out <- projectFileResult{
 						Info:      info,
@@ -758,7 +758,7 @@ func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fi
 		return parseDSHSessionFileAggregate(filePath, tf, fileAggregate)
 	case ProviderZcode:
 		if err := parseZCodeDBAggregate(filePath, tf, fileAggregate); err != nil {
-			Warn("zcode db 解析失败", "path", filePath, "error", err.Error())
+			Warn(tr("zcode db 解析失败"), "path", filePath, "error", err.Error())
 		}
 		return 0, nil
 	case ProviderQoder, ProviderClaude:
@@ -778,12 +778,12 @@ func parseLogFileAggregate(provider Provider, filePath string, tf TimeFilter, fi
 func parseCodexSessionFileAggregateFull(filePath string, tf TimeFilter, agg *ProjectAggregate) (int64, *SessionTailState) {
 	reader, err := openCodexRollout(filePath)
 	if err != nil {
-		Warn("Codex rollout 打开失败", "path", filePath, "error", err.Error())
+		Warn(tr("Codex rollout 打开失败"), "path", filePath, "error", err.Error())
 		return 0, nil
 	}
 	defer func() {
 		if err := reader.Close(); err != nil {
-			Warn("Codex rollout 关闭失败", "path", filePath, "error", err.Error())
+			Warn(tr("Codex rollout 关闭失败"), "path", filePath, "error", err.Error())
 		}
 	}()
 
@@ -796,7 +796,7 @@ func parseCodexSessionFileAggregateFull(filePath string, tf TimeFilter, agg *Pro
 
 	consumed, err := scanCodexRecords(reader, &state, tf, agg)
 	if err != nil {
-		Warn("Codex JSONL 文件读取失败", "path", filePath, "error", err.Error())
+		Warn(tr("Codex JSONL 文件读取失败"), "path", filePath, "error", err.Error())
 		return consumed, snapshotSessionTailState(&state)
 	}
 	finalizeCodexPendings(agg, &state)

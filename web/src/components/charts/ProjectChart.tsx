@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -36,18 +37,18 @@ export function ProjectChart({
 
   return (
     <ChartCard
-      title="项目活跃度"
-      description="项目维度的消息量与会话活跃排名。"
+      title={t("项目活跃度", "Project activity")}
+      description={t("项目维度的消息量与会话活跃排名。", "Project ranking by messages and sessions.")}
       insight={
         has ? (
           <>
-            最活跃 <strong className="font-mono">{basename(top[0].project)}</strong>：
-            <strong>{top[0].message_count.toLocaleString()}</strong> 条消息。
+            {t("最活跃", "Most active")} <strong className="font-mono">{basename(top[0].project)}</strong>{t('：', ': ')}
+            <strong>{top[0].message_count.toLocaleString()}</strong> {t("条消息。", " messages.")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有项目活跃数据。'
+          t("该时间范围内没有项目活跃数据。", "No project activity in this period.")
         )
       }
       height={420}
@@ -69,14 +70,14 @@ export function ProjectChart({
             <Tooltip
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
-              formatter={(v: number) => [v.toLocaleString(), '消息']}
+              formatter={(v: number) => [v.toLocaleString(), t("消息", "Messages")]}
               labelFormatter={(_, p) => p?.[0]?.payload?.project ?? ''}
             />
-            <Bar dataKey="message_count" name="消息" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="message_count" name={t("消息", "Messages")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有项目活跃数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有项目活跃数据。", "No project activity in this period.")} />
       )}
     </ChartCard>
   )

@@ -128,7 +128,7 @@ func newPromptAggregate() *promptAggregate {
 func scanPromptRecords(dataDir string, tf TimeFilter, opts cliOptions, agg *promptAggregate) error {
 	fileInfos, err := listProjectJSONLFileInfos(dataDir)
 	if err != nil {
-		return fmt.Errorf("读取 projects 目录失败: %w", err)
+		return fmt.Errorf(tr("读取 projects 目录失败: %w"), err)
 	}
 	files := make([]string, 0, len(fileInfos))
 	for _, info := range fileInfos {
@@ -323,7 +323,7 @@ func scanPromptFile(path string, tf TimeFilter, opts cliOptions, agg *promptAggr
 		agg.addCleanPrompt(item)
 	}
 	if err := scanner.Err(); err != nil {
-		Warn("Prompt JSONL 文件读取失败", "path", path, "error", err.Error())
+		Warn(tr("Prompt JSONL 文件读取失败"), "path", path, "error", err.Error())
 	}
 }
 
@@ -412,7 +412,10 @@ func (agg *promptAggregate) addCleanPrompt(item promptRecord) {
 		Project:   item.project,
 		SessionID: item.sessionID,
 		Preview:   promptPreview(item.text, 160),
-		Labels:    labels,
+		Labels:    append([]string(nil), labels...),
+	}
+	for i, label := range sample.Labels {
+		sample.Labels[i] = tr(label)
 	}
 	if len(agg.samples) < 30 {
 		agg.samples = append(agg.samples, sample)
@@ -470,7 +473,7 @@ func buildPromptCategoryStats(agg *promptAggregate, limit int) []promptCategoryS
 	items := make([]promptCategoryStat, 0, len(agg.categories))
 	for name, count := range agg.categories {
 		items = append(items, promptCategoryStat{
-			Name:     name,
+			Name:     tr(name),
 			Count:    count,
 			Examples: append([]promptSample(nil), agg.categoryExamples[name]...),
 		})
@@ -489,11 +492,11 @@ func buildPromptCategoryStats(agg *promptAggregate, limit int) []promptCategoryS
 
 func buildPromptPreferences(agg *promptAggregate, limit int) []promptPreferenceItem {
 	candidates := []promptPreferenceItem{
-		promptPreferenceFromCategory(agg, "先说明/规划", "偏好先判断再动手", "涉及架构、命令体系、前端大改或文档整合时，先说明方案、取舍和风险，再实施。"),
-		promptPreferenceFromCategory(agg, "验证核对", "重视可验证结果", "前端、CLI 输出和数据口径改动后，默认运行验证命令；Web 改动优先补截图或浏览器检查。"),
-		promptPreferenceFromCategory(agg, "批评/纠偏", "对粗糙和发散敏感", "发现重复命令、弱兼容、界面粗糙或统计口径不清时，应主动收敛并解释修正。"),
-		promptPreferenceFromCategory(agg, "产品/架构方向", "关注工具的核心定位", "新增能力需要落到诊断、解释、证据和改进建议，不只增加展示项。"),
-		promptPreferenceFromCategory(agg, "偏好/约束", "明确约束需要沉淀", "把反复出现的默认行为、命令收敛、局域网可用等要求整理为 CLAUDE.md/AGENTS.md 候选规则。"),
+		promptPreferenceFromCategory(agg, "先说明/规划", tr("偏好先判断再动手"), tr("涉及架构、命令体系、前端大改或文档整合时，先说明方案、取舍和风险，再实施。")),
+		promptPreferenceFromCategory(agg, "验证核对", tr("重视可验证结果"), tr("前端、CLI 输出和数据口径改动后，默认运行验证命令；Web 改动优先补截图或浏览器检查。")),
+		promptPreferenceFromCategory(agg, "批评/纠偏", tr("对粗糙和发散敏感"), tr("发现重复命令、弱兼容、界面粗糙或统计口径不清时，应主动收敛并解释修正。")),
+		promptPreferenceFromCategory(agg, "产品/架构方向", tr("关注工具的核心定位"), tr("新增能力需要落到诊断、解释、证据和改进建议，不只增加展示项。")),
+		promptPreferenceFromCategory(agg, "偏好/约束", tr("明确约束需要沉淀"), tr("把反复出现的默认行为、命令收敛、局域网可用等要求整理为 CLAUDE.md/AGENTS.md 候选规则。")),
 	}
 	items := make([]promptPreferenceItem, 0, len(candidates))
 	for _, item := range candidates {
@@ -520,7 +523,7 @@ func promptPreferenceFromCategory(agg *promptAggregate, category, title, suggest
 		Title:      title,
 		Confidence: promptConfidence(count, agg.cleanPrompts),
 		Count:      count,
-		Summary:    fmt.Sprintf("命中 %s 类输入 %s 次。", category, formatInt(count)),
+		Summary:    fmt.Sprintf(tr("命中 %s 类输入 %s 次。"), tr(category), formatInt(count)),
 		Suggestion: suggestion,
 		Evidence:   append([]promptSample(nil), agg.categoryExamples[category]...),
 	}
@@ -544,17 +547,17 @@ func promptConfidence(count, total int) string {
 func buildPromptInsights(report cliPromptReport) []string {
 	insights := []string{}
 	if report.CleanPrompts == 0 {
-		return append(insights, "当前范围没有可用于画像的真实用户输入。")
+		return append(insights, tr("当前范围没有可用于画像的真实用户输入。"))
 	}
-	insights = append(insights, fmt.Sprintf("清洗后保留 %s 条真实输入，过滤噪声 %s 条，工具结果回传 %s 条。", formatInt(report.CleanPrompts), formatInt(report.NoisePrompts), formatInt(report.ToolResultRecords)))
+	insights = append(insights, fmt.Sprintf(tr("清洗后保留 %s 条真实输入，过滤噪声 %s 条，工具结果回传 %s 条。"), formatInt(report.CleanPrompts), formatInt(report.NoisePrompts), formatInt(report.ToolResultRecords)))
 	if len(report.ByCategory) > 0 {
-		insights = append(insights, fmt.Sprintf("最常见输入类型是 %s，共 %s 次。", report.ByCategory[0].Name, formatInt(report.ByCategory[0].Count)))
+		insights = append(insights, fmt.Sprintf(tr("最常见输入类型是 %s，共 %s 次。"), report.ByCategory[0].Name, formatInt(report.ByCategory[0].Count)))
 	}
 	if len(report.TopShortPrompts) > 0 {
-		insights = append(insights, fmt.Sprintf("最高频短指令是「%s」，出现 %s 次。", report.TopShortPrompts[0].Name, formatInt(report.TopShortPrompts[0].Count)))
+		insights = append(insights, fmt.Sprintf(tr("最高频短指令是「%s」，出现 %s 次。"), report.TopShortPrompts[0].Name, formatInt(report.TopShortPrompts[0].Count)))
 	}
 	if len(report.Preferences) > 0 {
-		insights = append(insights, fmt.Sprintf("最高置信偏好是「%s」，可沉淀为协作规则。", report.Preferences[0].Title))
+		insights = append(insights, fmt.Sprintf(tr("最高置信偏好是「%s」，可沉淀为协作规则。"), report.Preferences[0].Title))
 	}
 	return insights
 }

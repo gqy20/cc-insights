@@ -250,32 +250,32 @@ func (cf *CacheFile) Save(path string) error {
 	// 确保目录存在
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("创建缓存目录失败: %w", err)
+		return fmt.Errorf(tr("创建缓存目录失败: %w"), err)
 	}
 
 	tmpPath := path + ".tmp"
 	f, err := os.Create(tmpPath)
 	if err != nil {
-		return fmt.Errorf("写入缓存临时文件失败: %w", err)
+		return fmt.Errorf(tr("写入缓存临时文件失败: %w"), err)
 	}
 	w := bufio.NewWriterSize(f, 1<<20)
 	if err := gob.NewEncoder(w).Encode(cf); err != nil {
 		f.Close()
 		_ = os.Remove(tmpPath)
-		return fmt.Errorf("序列化缓存失败: %w", err)
+		return fmt.Errorf(tr("序列化缓存失败: %w"), err)
 	}
 	if err := w.Flush(); err != nil {
 		f.Close()
 		_ = os.Remove(tmpPath)
-		return fmt.Errorf("写入缓存临时文件失败: %w", err)
+		return fmt.Errorf(tr("写入缓存临时文件失败: %w"), err)
 	}
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmpPath)
-		return fmt.Errorf("写入缓存临时文件失败: %w", err)
+		return fmt.Errorf(tr("写入缓存临时文件失败: %w"), err)
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
-		return fmt.Errorf("替换缓存文件失败: %w", err)
+		return fmt.Errorf(tr("替换缓存文件失败: %w"), err)
 	}
 
 	return nil
@@ -295,18 +295,18 @@ func LoadCacheFile(path string) (*CacheFile, error) {
 	}
 	// 检查文件是否存在
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return nil, fmt.Errorf("缓存文件不存在: %s", path)
+		return nil, fmt.Errorf(tr("缓存文件不存在: %s"), path)
 	}
 
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("读取缓存文件失败: %w", err)
+		return nil, fmt.Errorf(tr("读取缓存文件失败: %w"), err)
 	}
 	defer f.Close()
 
 	var cache CacheFile
 	if err := gob.NewDecoder(bufio.NewReaderSize(f, 1<<20)).Decode(&cache); err != nil {
-		return nil, fmt.Errorf("解析缓存文件失败: %w", err)
+		return nil, fmt.Errorf(tr("解析缓存文件失败: %w"), err)
 	}
 
 	return &cache, nil
@@ -712,7 +712,7 @@ func cloneTaskPlanAnalysis(source *TaskPlanAnalysisData) *TaskPlanAnalysisData {
 }
 
 func weekdayName(weekday int) string {
-	names := []string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
+	names := []string{tr("周一"), tr("周二"), tr("周三"), tr("周四"), tr("周五"), tr("周六"), tr("周日")}
 	if weekday < 0 || weekday >= len(names) {
 		return ""
 	}

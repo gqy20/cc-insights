@@ -11,38 +11,38 @@ func writeTable(value any, w io.Writer) error {
 	switch v := value.(type) {
 	case cliSummary:
 		fmt.Fprintf(w, "%s Insights · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "%-12s %s\n", "消息数", formatInt(v.Messages))
-		fmt.Fprintf(w, "%-12s %s\n", "会话数", formatInt(v.Sessions))
-		fmt.Fprintf(w, "%-12s %s\n", "命令调用", formatInt(v.Commands))
-		fmt.Fprintf(w, "%-12s %s\n", "工具调用", formatInt(v.Tools))
-		fmt.Fprintf(w, "%-12s %.1f%%\n", "工具失败率", v.ToolFailureRate)
+		fmt.Fprintf(w, "%-12s %s\n", tr("消息数"), formatInt(v.Messages))
+		fmt.Fprintf(w, "%-12s %s\n", tr("会话数"), formatInt(v.Sessions))
+		fmt.Fprintf(w, "%-12s %s\n", tr("命令调用"), formatInt(v.Commands))
+		fmt.Fprintf(w, "%-12s %s\n", tr("工具调用"), formatInt(v.Tools))
+		fmt.Fprintf(w, "%-12s %.1f%%\n", tr("工具失败率"), v.ToolFailureRate)
 		if v.Tokens == 0 && v.Credits > 0 {
 			// Qoder 不下发 token，消耗改积分口径，避免显示成"Token 0"的假空数据。
-			fmt.Fprintf(w, "%-12s %s\n", "积分", formatCredits(v.Credits))
+			fmt.Fprintf(w, "%-12s %s\n", tr("积分"), formatCredits(v.Credits))
 		} else {
 			fmt.Fprintf(w, "%-12s %s\n", "Token", formatCompactInt(v.Tokens))
 		}
-		fmt.Fprintf(w, "%-12s %s\n", "Top 项目", v.TopProject)
-		fmt.Fprintf(w, "%-12s %s\n", "Top 模型", v.TopModel)
+		fmt.Fprintf(w, "%-12s %s\n", tr("Top 项目"), v.TopProject)
+		fmt.Fprintf(w, "%-12s %s\n", tr("Top 模型"), v.TopModel)
 		writeInsights(w, v.Insights)
 	case cliFailureReport:
 		fmt.Fprintf(w, "%s Failures · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
 		if v.TotalSuspected > 0 {
-			fmt.Fprintf(w, "工具调用: %s  失败: %s  疑似: %s  Missing: %s  失败率: %.1f%%\n\n",
+			fmt.Fprintf(w, tr("工具调用: %s  失败: %s  疑似: %s  Missing: %s  失败率: %.1f%%\n\n"),
 				formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.TotalSuspected), formatInt(v.MissingResults), v.FailureRate)
 		} else {
-			fmt.Fprintf(w, "工具调用: %s  失败: %s  Missing: %s  失败率: %.1f%%\n\n",
+			fmt.Fprintf(w, tr("工具调用: %s  失败: %s  Missing: %s  失败率: %.1f%%\n\n"),
 				formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
 		}
-		writeNameCounts(w, "确认失败性质", v.ByNature)
+		writeNameCounts(w, tr("确认失败性质"), v.ByNature)
 		if len(v.ByReason) > 0 {
-			fmt.Fprintln(w, "Top 失败原因:")
+			fmt.Fprintln(w, tr("Top 失败原因:"))
 			for _, item := range v.ByReason {
 				fmt.Fprintf(w, "  %-16s %-24s %s\n", item.Category, item.Reason, formatInt(item.Count))
 			}
 		}
 		if len(v.SuspectedByReason) > 0 {
-			fmt.Fprintln(w, "Top 疑似原因（未计入失败率）:")
+			fmt.Fprintln(w, tr("Top 疑似原因（未计入失败率）:"))
 			for _, item := range v.SuspectedByReason {
 				fmt.Fprintf(w, "  %-16s %-24s %s\n", item.Category, item.Reason, formatInt(item.Count))
 			}
@@ -55,11 +55,11 @@ func writeTable(value any, w io.Writer) error {
 			// 输入 token 用 占比×窗口 推算，前缀 ~ 标记估算值。
 			estimate := ""
 			if v.Totals.EstInputTokens > 0 {
-				estimate = fmt.Sprintf("  估算输入: ~%s", formatCompactInt(v.Totals.EstInputTokens))
+				estimate = fmt.Sprintf(tr("  估算输入: ~%s"), formatCompactInt(v.Totals.EstInputTokens))
 			}
-			fmt.Fprintf(w, "请求: %s  积分: %s%s\n\n", formatInt(v.Totals.RequestCount), formatCredits(v.Totals.Credits), estimate)
+			fmt.Fprintf(w, tr("请求: %s  积分: %s%s\n\n"), formatInt(v.Totals.RequestCount), formatCredits(v.Totals.Credits), estimate)
 		} else {
-			fmt.Fprintf(w, "请求: %s  Token: %s  输出: %s  成本: %s  缓存读取: %s  缓存写入: %s  缓存读占比: %.1f%%",
+			fmt.Fprintf(w, tr("请求: %s  Token: %s  输出: %s  成本: %s  缓存读取: %s  缓存写入: %s  缓存读占比: %.1f%%"),
 				formatInt(v.Totals.RequestCount),
 				formatCompactInt(v.Totals.TotalTokens),
 				formatCompactInt(v.Totals.OutputTokens),
@@ -68,13 +68,13 @@ func writeTable(value any, w io.Writer) error {
 				cacheWriteValue(v.Capabilities, v.Totals.CacheCreationInputTokens),
 				v.Totals.CacheReadRatio)
 			if v.Totals.Credits > 0 {
-				fmt.Fprintf(w, "  积分: %s", formatCredits(v.Totals.Credits))
+				fmt.Fprintf(w, tr("  积分: %s"), formatCredits(v.Totals.Credits))
 			}
 			fmt.Fprint(w, "\n\n")
 		}
 		writeContextEvidence(w, v.Context)
-		fmt.Fprintln(w, "Top 模型:")
-		fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", "模型", "Token", "缓存读", "缓存写", "缓存占比", "成本", "请求")
+		fmt.Fprintln(w, tr("Top 模型:"))
+		fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", tr("模型"), "Token", tr("缓存读"), tr("缓存写"), tr("缓存占比"), tr("成本"), tr("请求"))
 		for _, item := range v.ByModel {
 			name := modelDisplayLabel(item.Model, item.ModelName)
 			if item.TotalTokens == 0 && item.Credits > 0 {
@@ -89,15 +89,15 @@ func writeTable(value any, w io.Writer) error {
 			fmt.Fprintf(w, "  %-26s %10s %10s %10s %8s %10s %8s\n", name, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
 		}
 		if len(v.ByProject) > 0 {
-			fmt.Fprintln(w, "\nTop 项目:")
-			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", "项目", "Token", "缓存读", "缓存写", "缓存占比")
+			fmt.Fprintln(w, tr("\nTop 项目:"))
+			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", tr("项目"), "Token", tr("缓存读"), tr("缓存写"), tr("缓存占比"))
 			for _, item := range v.ByProject {
 				fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", item.Project, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
 			}
 		}
 		if len(v.BySession) > 0 {
-			fmt.Fprintln(w, "\nTop 会话:")
-			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", "会话", "Token", "缓存读", "缓存写", "缓存占比")
+			fmt.Fprintln(w, tr("\nTop 会话:"))
+			fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", tr("会话"), "Token", tr("缓存读"), tr("缓存写"), tr("缓存占比"))
 			for _, item := range v.BySession {
 				fmt.Fprintf(w, "  %-40s %10s %10s %10s %8s\n", item.SessionID, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
 			}
@@ -105,22 +105,22 @@ func writeTable(value any, w io.Writer) error {
 		writeInsights(w, v.Insights)
 	case cliCommandReport:
 		fmt.Fprintf(w, "%s Commands · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "命令族: %s  具体命令: %s  调用: %s\n\n", formatInt(len(v.ByFamily)), formatInt(v.TotalCommands), formatInt(v.TotalCalls))
-		fmt.Fprintln(w, "Top 命令族:")
+		fmt.Fprintf(w, tr("命令族: %s  具体命令: %s  调用: %s\n\n"), formatInt(len(v.ByFamily)), formatInt(v.TotalCommands), formatInt(v.TotalCalls))
+		fmt.Fprintln(w, tr("Top 命令族:"))
 		for _, item := range v.ByFamily {
-			fmt.Fprintf(w, "  %-16s %8s  %s%%  未归因=%s  top=%s\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
+			fmt.Fprintf(w, tr("  %-16s %8s  %s%%  未归因=%s  top=%s\n"), item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
 			if item.SampleCommand != "" {
 				fmt.Fprintf(w, "    %s\n", item.SampleCommand)
 			}
 		}
 		if len(v.RepeatedFailures) > 0 {
-			fmt.Fprintln(w, "\n重复失败命令")
+			fmt.Fprintln(w, tr("\n重复失败命令"))
 			for _, r := range v.RepeatedFailures {
 				fmt.Fprintln(w, "- "+r.summary(v.Provider))
 			}
 		}
 		if len(v.RiskyCommands) > 0 {
-			fmt.Fprintln(w, "\n高风险命令:")
+			fmt.Fprintln(w, tr("\n高风险命令:"))
 			for _, item := range v.RiskyCommands {
 				fmt.Fprintf(w, "  %-20s %-6s %s%%  %s\n", item.CommandName, item.RiskLevel, formatFailureRate(item.FailureRate), item.RiskReason)
 			}
@@ -128,9 +128,9 @@ func writeTable(value any, w io.Writer) error {
 		writeInsights(w, v.Insights)
 	case cliCommandCompareReport:
 		fmt.Fprintf(w, "%s Commands (compare) · %s\n\n", commandCompareTitle(v.Providers), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "渠道: %s  分层: %s  最小样本: %s\n", strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
+		fmt.Fprintf(w, tr("渠道: %s  分层: %s  最小样本: %s\n"), strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
 		if len(v.SkippedProviders) > 0 {
-			fmt.Fprintf(w, "跳过渠道: %s\n", strings.Join(v.SkippedProviders, ", "))
+			fmt.Fprintf(w, tr("跳过渠道: %s\n"), strings.Join(v.SkippedProviders, ", "))
 		}
 		writeCommandCompareFilterLine(w, v.Filter)
 		fmt.Fprintln(w)
@@ -157,14 +157,14 @@ func writeTable(value any, w io.Writer) error {
 			)
 		}
 		if hasLowSampleStratum(v.Strata) {
-			fmt.Fprintln(w, "\n* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。")
+			fmt.Fprintln(w, tr("\n* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。"))
 		}
 		writeInsights(w, v.Insights)
 	case cliRecommendationReport:
 		fmt.Fprintf(w, "%s Diagnostics · %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "诊断项: %s\n\n", formatInt(v.TotalFindings))
+		fmt.Fprintf(w, tr("诊断项: %s\n\n"), formatInt(v.TotalFindings))
 		if v.Runtime != nil {
-			fmt.Fprintf(w, "耗时: prepare=%s  data=%s  rec=%s  total=%s  source=%s\n\n",
+			fmt.Fprintf(w, tr("耗时: prepare=%s  data=%s  rec=%s  total=%s  source=%s\n\n"),
 				formatDurationMs(v.Runtime.PrepareDurationMs),
 				formatDurationMs(v.Runtime.DataDurationMs),
 				formatDurationMs(v.Runtime.RecommendationDurationMs),
@@ -177,7 +177,7 @@ func writeTable(value any, w io.Writer) error {
 				fmt.Fprintf(w, "  %s\n", item.Summary)
 			}
 			if len(item.Evidence) > 0 {
-				fmt.Fprint(w, "  证据:")
+				fmt.Fprint(w, tr("  证据:"))
 				for _, ev := range item.Evidence {
 					if ev.Value == "" {
 						continue
@@ -187,10 +187,10 @@ func writeTable(value any, w io.Writer) error {
 				fmt.Fprintln(w)
 			}
 			if item.Interpretation != "" {
-				fmt.Fprintf(w, "  解释: %s\n", item.Interpretation)
+				fmt.Fprintf(w, tr("  解释: %s\n"), item.Interpretation)
 			}
 			if len(item.NextSteps) > 0 {
-				fmt.Fprintf(w, "  排查: %s\n", strings.Join(item.NextSteps, " / "))
+				fmt.Fprintf(w, tr("  排查: %s\n"), strings.Join(item.NextSteps, " / "))
 			}
 			if v.Detail {
 				writeDiagnosticDetailsTable(w, item)
@@ -202,7 +202,7 @@ func writeTable(value any, w io.Writer) error {
 	case cliPromptReport:
 		fmt.Fprintf(w, "%s Prompt Profile · %s\n\n", providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
 		writePromptFilter(w, v.Filter)
-		fmt.Fprintf(w, "真实输入: %s  清洗后: %s  噪声: %s  工具回传: %s  项目: %s  Session: %s\n\n",
+		fmt.Fprintf(w, tr("真实输入: %s  清洗后: %s  噪声: %s  工具回传: %s  项目: %s  Session: %s\n\n"),
 			formatInt(v.RawPrompts),
 			formatInt(v.CleanPrompts),
 			formatInt(v.NoisePrompts),
@@ -210,18 +210,18 @@ func writeTable(value any, w io.Writer) error {
 			formatInt(v.ProjectCount),
 			formatInt(v.SessionCount))
 		if v.Runtime != nil {
-			fmt.Fprintf(w, "耗时: prepare=%s  analysis=%s  total=%s  source=%s\n\n",
+			fmt.Fprintf(w, tr("耗时: prepare=%s  analysis=%s  total=%s  source=%s\n\n"),
 				formatDurationMs(v.Runtime.PrepareDurationMs),
 				formatDurationMs(v.Runtime.RecommendationDurationMs),
 				formatDurationMs(v.Runtime.TotalDurationMs),
 				v.Runtime.Source)
 		}
 		writePromptCategoriesTable(w, v.ByCategory)
-		writeNameCounts(w, "高频短指令", v.TopShortPrompts)
-		writeNameCounts(w, "Top 项目", v.TopProjects)
+		writeNameCounts(w, tr("高频短指令"), v.TopShortPrompts)
+		writeNameCounts(w, tr("Top 项目"), v.TopProjects)
 		writePromptPreferencesTable(w, v.Preferences)
 		if len(v.Samples) > 0 {
-			fmt.Fprintln(w, "样例:")
+			fmt.Fprintln(w, tr("样例:"))
 			for _, sample := range v.Samples {
 				fmt.Fprintf(w, "  - %s %s\n", sample.Timestamp, sample.Preview)
 			}
@@ -237,11 +237,11 @@ func writeTable(value any, w io.Writer) error {
 			formatInt(v.PlanLifecycle.ExitCount),
 			formatInt(v.ReminderSummary.TaskReminderCount),
 			formatInt(v.ReminderSummary.TodoReminderCount))
-		writeSessionItemsTable(w, "长会话", v.LongRunning)
-		writeSessionItemsTable(w, "高失败会话", v.TopFailures)
+		writeSessionItemsTable(w, tr("长会话"), v.LongRunning)
+		writeSessionItemsTable(w, tr("高失败会话"), v.TopFailures)
 		writeSessionDiagnosticsTable(w, v.SessionDiagnostics)
 		if len(v.FailureSamples) > 0 {
-			fmt.Fprintln(w, "失败样例:")
+			fmt.Fprintln(w, tr("失败样例:"))
 			for _, sample := range v.FailureSamples {
 				fmt.Fprintf(w, "  %s %s %s/%s %s\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, sample.Project)
 				if sample.ContentPreview != "" {
@@ -259,17 +259,17 @@ func writeTable(value any, w io.Writer) error {
 	case cliInspectFailuresReport:
 		fmt.Fprintf(w, "%s Failure Inspection · %s\n\n", providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
 		writeFailureFilter(w, v.Filter)
-		fmt.Fprintf(w, "样例: %s/%s matched\n\n", formatInt(v.Summary.MatchedSamples), formatInt(v.Summary.AvailableSamples))
-		writeNameCounts(w, "Top 工具", v.Summary.TopTools)
-		writeNameCounts(w, "Top 项目", v.Summary.TopProjects)
-		fmt.Fprintln(w, "样例:")
+		fmt.Fprintf(w, tr("样例: %s/%s matched\n\n"), formatInt(v.Summary.MatchedSamples), formatInt(v.Summary.AvailableSamples))
+		writeNameCounts(w, tr("Top 工具"), v.Summary.TopTools)
+		writeNameCounts(w, tr("Top 项目"), v.Summary.TopProjects)
+		fmt.Fprintln(w, tr("样例:"))
 		for _, sample := range v.Samples {
 			basis := ""
 			if sample.Basis != "" {
-				basis = fmt.Sprintf(" [判定:%s]", sample.Basis)
+				basis = fmt.Sprintf(tr(" [判定:%s]"), sample.Basis)
 			}
 			if sample.Nature != "" {
-				basis += " [性质:" + sample.Nature + "]"
+				basis += tr(" [性质:") + sample.Nature + "]"
 			}
 			fmt.Fprintf(w, "- %s %s %s/%s%s %s\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, basis, sample.Project)
 			if sample.ContentPreview != "" {
@@ -278,7 +278,7 @@ func writeTable(value any, w io.Writer) error {
 		}
 		writeInsights(w, v.Insights)
 	default:
-		return fmt.Errorf("不支持 table 输出类型 %T", value)
+		return fmt.Errorf(tr("不支持 table 输出类型 %T"), value)
 	}
 	return nil
 }
@@ -286,27 +286,27 @@ func writeTable(value any, w io.Writer) error {
 func writeMarkdown(value any, w io.Writer) error {
 	switch v := value.(type) {
 	case cliSummary:
-		fmt.Fprintf(w, "# %s Insights\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("# %s Insights\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
 		metricLabel, metricValue := "Token", formatCompactInt(v.Tokens)
 		if v.Tokens == 0 && v.Credits > 0 {
-			metricLabel, metricValue = "积分", formatCredits(v.Credits)
+			metricLabel, metricValue = tr("积分"), formatCredits(v.Credits)
 		}
-		fmt.Fprintf(w, "- 消息数: %s\n- 会话数: %s\n- %s: %s\n- 工具失败率: %.1f%%\n- Top 项目: %s\n- Top 模型: %s\n",
+		fmt.Fprintf(w, tr("- 消息数: %s\n- 会话数: %s\n- %s: %s\n- 工具失败率: %.1f%%\n- Top 项目: %s\n- Top 模型: %s\n"),
 			formatInt(v.Messages), formatInt(v.Sessions), metricLabel, metricValue, v.ToolFailureRate, v.TopProject, v.TopModel)
 		writeMarkdownInsights(w, v.Insights)
 	case cliFailureReport:
-		fmt.Fprintf(w, "# %s Failures\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 工具调用: %s\n- 失败: %s\n- Missing: %s\n- 失败率: %.1f%%\n\n", formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
-		writeMarkdownNameCounts(w, "确认失败性质", v.ByNature)
+		fmt.Fprintf(w, tr("# %s Failures\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 工具调用: %s\n- 失败: %s\n- Missing: %s\n- 失败率: %.1f%%\n\n"), formatInt(v.TotalCalls), formatInt(v.TotalFailures), formatInt(v.MissingResults), v.FailureRate)
+		writeMarkdownNameCounts(w, tr("确认失败性质"), v.ByNature)
 		if len(v.ByReason) > 0 {
-			fmt.Fprintln(w, "## Top 失败原因")
+			fmt.Fprintln(w, tr("## Top 失败原因"))
 			fmt.Fprintln(w)
 			for _, item := range v.ByReason {
 				fmt.Fprintf(w, "- `%s/%s`: %s\n", item.Category, item.Reason, formatInt(item.Count))
 			}
 		}
 		if len(v.SuspectedByReason) > 0 {
-			fmt.Fprintln(w, "## Top 疑似原因（未计入失败率）")
+			fmt.Fprintln(w, tr("## Top 疑似原因（未计入失败率）"))
 			fmt.Fprintln(w)
 			for _, item := range v.SuspectedByReason {
 				fmt.Fprintf(w, "- `%s/%s`: %s\n", item.Category, item.Reason, formatInt(item.Count))
@@ -314,86 +314,86 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCostReport:
-		fmt.Fprintf(w, "# %s Cost\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 请求: %s\n", formatInt(v.Totals.RequestCount))
+		fmt.Fprintf(w, tr("# %s Cost\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 请求: %s\n"), formatInt(v.Totals.RequestCount))
 		if v.Totals.TotalTokens == 0 && v.Totals.Credits > 0 {
-			fmt.Fprintf(w, "- 积分: %s\n", formatCredits(v.Totals.Credits))
+			fmt.Fprintf(w, tr("- 积分: %s\n"), formatCredits(v.Totals.Credits))
 			if v.Totals.EstInputTokens > 0 {
-				fmt.Fprintf(w, "- 估算输入: ~%s（按 占比×窗口 推算，仅输入侧）\n", formatCompactInt(v.Totals.EstInputTokens))
+				fmt.Fprintf(w, tr("- 估算输入: ~%s（按 占比×窗口 推算，仅输入侧）\n"), formatCompactInt(v.Totals.EstInputTokens))
 			}
 		} else {
-			fmt.Fprintf(w, "- Token: %s\n- 输出: %s\n- 成本: %s\n- 缓存读取: %s\n- 缓存写入: %s\n- 缓存读占比: %.1f%%\n", formatCompactInt(v.Totals.TotalTokens), formatCompactInt(v.Totals.OutputTokens), formatCost(v.Totals.CostCNY, v.Totals.CostUSD), cacheReadValue(v.Capabilities, v.Totals.CacheReadInputTokens), cacheWriteValue(v.Capabilities, v.Totals.CacheCreationInputTokens), v.Totals.CacheReadRatio)
+			fmt.Fprintf(w, tr("- Token: %s\n- 输出: %s\n- 成本: %s\n- 缓存读取: %s\n- 缓存写入: %s\n- 缓存读占比: %.1f%%\n"), formatCompactInt(v.Totals.TotalTokens), formatCompactInt(v.Totals.OutputTokens), formatCost(v.Totals.CostCNY, v.Totals.CostUSD), cacheReadValue(v.Capabilities, v.Totals.CacheReadInputTokens), cacheWriteValue(v.Capabilities, v.Totals.CacheCreationInputTokens), v.Totals.CacheReadRatio)
 			if v.Totals.Credits > 0 {
-				fmt.Fprintf(w, "- 积分: %s\n", formatCredits(v.Totals.Credits))
+				fmt.Fprintf(w, tr("- 积分: %s\n"), formatCredits(v.Totals.Credits))
 			}
 		}
 		for _, line := range contextEvidence(v.Context) {
 			fmt.Fprintf(w, "- %s\n", line)
 		}
-		fmt.Fprintln(w, "\n## Top 模型")
+		fmt.Fprintln(w, tr("\n## Top 模型"))
 		fmt.Fprintln(w)
 		for _, item := range v.ByModel {
 			label := modelDisplayLabel(item.Model, item.ModelName)
 			if item.TotalTokens == 0 && item.Credits > 0 {
 				metric := formatCredits(item.Credits)
 				if item.EstInputTokens > 0 {
-					metric = fmt.Sprintf("~%s 输入 · %s", formatCompactInt(item.EstInputTokens), formatCredits(item.Credits))
+					metric = fmt.Sprintf(tr("~%s 输入 · %s"), formatCompactInt(item.EstInputTokens), formatCredits(item.Credits))
 				}
 				fmt.Fprintf(w, "- `%s`: %s (%s requests)\n", label, metric, formatInt(item.RequestCount))
 				continue
 			}
-			fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s） · %s (%s requests)\n", label, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
+			fmt.Fprintf(w, tr("- `%s`: %s · 缓存读 %s / 写 %s（占比 %s） · %s (%s requests)\n"), label, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio), formatCost(item.CostCNY, item.CostUSD), formatInt(item.RequestCount))
 		}
 		if len(v.ByProject) > 0 {
-			fmt.Fprintln(w, "\n## Top 项目")
+			fmt.Fprintln(w, tr("\n## Top 项目"))
 			fmt.Fprintln(w)
 			for _, item := range v.ByProject {
-				fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n", item.Project, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+				fmt.Fprintf(w, tr("- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n"), item.Project, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
 			}
 		}
 		if len(v.BySession) > 0 {
-			fmt.Fprintln(w, "\n## Top 会话")
+			fmt.Fprintln(w, tr("\n## Top 会话"))
 			fmt.Fprintln(w)
 			for _, item := range v.BySession {
-				fmt.Fprintf(w, "- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n", item.SessionID, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
+				fmt.Fprintf(w, tr("- `%s`: %s · 缓存读 %s / 写 %s（占比 %s）\n"), item.SessionID, formatCompactInt(item.TotalTokens), cacheReadValue(v.Capabilities, item.CacheReadTokens), cacheWriteValue(v.Capabilities, item.CacheCreationTokens), formatPercentage(item.CacheReadRatio))
 			}
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCommandReport:
-		fmt.Fprintf(w, "# %s Commands\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 命令族: %s\n- 具体命令: %s\n- 调用: %s\n\n", formatInt(len(v.ByFamily)), formatInt(v.TotalCommands), formatInt(v.TotalCalls))
-		fmt.Fprintln(w, "## Top 命令族")
+		fmt.Fprintf(w, tr("# %s Commands\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 命令族: %s\n- 具体命令: %s\n- 调用: %s\n\n"), formatInt(len(v.ByFamily)), formatInt(v.TotalCommands), formatInt(v.TotalCalls))
+		fmt.Fprintln(w, tr("## Top 命令族"))
 		fmt.Fprintln(w)
 		for _, item := range v.ByFamily {
-			fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, 未归因 %s, top `%s`\n", item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
+			fmt.Fprintf(w, tr("- `%s`: %s, 失败率 %s%%, 未归因 %s, top `%s`\n"), item.Family, formatInt(item.CallCount), formatFailureRate(item.FailureRate), formatInt(item.UnattributedCount), item.TopCommand)
 			if item.SampleCommand != "" {
 				fmt.Fprintf(w, "  - %s\n", item.SampleCommand)
 			}
 		}
 		if len(v.RepeatedFailures) > 0 {
-			fmt.Fprintln(w, "\n重复失败命令")
+			fmt.Fprintln(w, tr("\n重复失败命令"))
 			for _, r := range v.RepeatedFailures {
 				fmt.Fprintln(w, "- "+r.summary(v.Provider))
 			}
 		}
 		if len(v.RiskyCommands) > 0 {
-			fmt.Fprintln(w, "\n## 高风险命令")
+			fmt.Fprintln(w, tr("\n## 高风险命令"))
 			fmt.Fprintln(w)
 			for _, item := range v.RiskyCommands {
-				fmt.Fprintf(w, "- `%s`: %s, 失败率 %s%%, %s\n", item.CommandName, item.RiskLevel, formatFailureRate(item.FailureRate), item.RiskReason)
+				fmt.Fprintf(w, tr("- `%s`: %s, 失败率 %s%%, %s\n"), item.CommandName, item.RiskLevel, formatFailureRate(item.FailureRate), item.RiskReason)
 			}
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliCommandCompareReport:
-		fmt.Fprintf(w, "# %s Commands (compare)\n\n范围: %s\n\n", commandCompareTitle(v.Providers), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 渠道: %s\n- 分层: %s\n- 最小样本: %s\n", strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
+		fmt.Fprintf(w, tr("# %s Commands (compare)\n\n范围: %s\n\n"), commandCompareTitle(v.Providers), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 渠道: %s\n- 分层: %s\n- 最小样本: %s\n"), strings.Join(v.Providers, ", "), formatInt(v.TotalStrata), formatInt(v.MinSampleCalls))
 		if len(v.SkippedProviders) > 0 {
-			fmt.Fprintf(w, "- 跳过渠道: %s\n", strings.Join(v.SkippedProviders, ", "))
+			fmt.Fprintf(w, tr("- 跳过渠道: %s\n"), strings.Join(v.SkippedProviders, ", "))
 		}
 		if line := commandCompareFilterText(v.Filter); line != "" {
-			fmt.Fprintf(w, "- 筛选: %s\n", line)
+			fmt.Fprintf(w, tr("- 筛选: %s\n"), line)
 		}
-		fmt.Fprintln(w, "\n| 渠道 | 项目 | 模型 | 命令族 | 调用 | 失败 | Missing | 未归因 | 失败率 | 95% CI |")
+		fmt.Fprintln(w, tr("\n| 渠道 | 项目 | 模型 | 命令族 | 调用 | 失败 | Missing | 未归因 | 失败率 | 95% CI |"))
 		fmt.Fprintln(w, "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
 		for _, item := range v.Strata {
 			low := ""
@@ -416,14 +416,14 @@ func writeMarkdown(value any, w io.Writer) error {
 			)
 		}
 		if hasLowSampleStratum(v.Strata) {
-			fmt.Fprintln(w, "\n\\* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。")
+			fmt.Fprintln(w, tr("\n\\* low_sample: 调用数低于最小样本，不能据此判断智能体优劣。"))
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliRecommendationReport:
-		fmt.Fprintf(w, "# %s Diagnostics\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 诊断项: %s\n\n", formatInt(v.TotalFindings))
+		fmt.Fprintf(w, tr("# %s Diagnostics\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 诊断项: %s\n\n"), formatInt(v.TotalFindings))
 		if v.Runtime != nil {
-			fmt.Fprintf(w, "- 准备耗时: %s\n- 数据耗时: %s\n- 诊断耗时: %s\n- 总耗时: %s\n- 数据源: `%s`\n\n",
+			fmt.Fprintf(w, tr("- 准备耗时: %s\n- 数据耗时: %s\n- 诊断耗时: %s\n- 总耗时: %s\n- 数据源: `%s`\n\n"),
 				formatDurationMs(v.Runtime.PrepareDurationMs),
 				formatDurationMs(v.Runtime.DataDurationMs),
 				formatDurationMs(v.Runtime.RecommendationDurationMs),
@@ -432,12 +432,12 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		for _, item := range v.Recommendations {
 			fmt.Fprintf(w, "## %s\n\n", item.Title)
-			fmt.Fprintf(w, "- 分类: `%s`\n- 严重度: `%s`\n- 置信度: `%s`\n", item.Category, item.Severity, item.Confidence)
+			fmt.Fprintf(w, tr("- 分类: `%s`\n- 严重度: `%s`\n- 置信度: `%s`\n"), item.Category, item.Severity, item.Confidence)
 			if item.Summary != "" {
-				fmt.Fprintf(w, "- 摘要: %s\n", item.Summary)
+				fmt.Fprintf(w, tr("- 摘要: %s\n"), item.Summary)
 			}
 			if len(item.Evidence) > 0 {
-				fmt.Fprintln(w, "\n证据:")
+				fmt.Fprintln(w, tr("\n证据:"))
 				for _, ev := range item.Evidence {
 					if ev.Value == "" {
 						continue
@@ -446,11 +446,11 @@ func writeMarkdown(value any, w io.Writer) error {
 				}
 			}
 			if item.Interpretation != "" {
-				fmt.Fprintf(w, "\n解释:\n%s\n", item.Interpretation)
+				fmt.Fprintf(w, tr("\n解释:\n%s\n"), item.Interpretation)
 			}
 			writeDiagnosticDetailsMarkdown(w, item)
 			if len(item.NextSteps) > 0 {
-				fmt.Fprintln(w, "\n下一步:")
+				fmt.Fprintln(w, tr("\n下一步:"))
 				for _, step := range item.NextSteps {
 					fmt.Fprintf(w, "- %s\n", step)
 				}
@@ -460,8 +460,8 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliPromptReport:
-		fmt.Fprintf(w, "# %s Prompt Profile\n\n范围: %s\n\n", providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "- 真实输入: %s\n- 清洗后: %s\n- 噪声: %s\n- 工具回传: %s\n- 项目: %s\n- Session: %s\n\n",
+		fmt.Fprintf(w, tr("# %s Prompt Profile\n\n范围: %s\n\n"), providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("- 真实输入: %s\n- 清洗后: %s\n- 噪声: %s\n- 工具回传: %s\n- 项目: %s\n- Session: %s\n\n"),
 			formatInt(v.RawPrompts),
 			formatInt(v.CleanPrompts),
 			formatInt(v.NoisePrompts),
@@ -469,18 +469,18 @@ func writeMarkdown(value any, w io.Writer) error {
 			formatInt(v.ProjectCount),
 			formatInt(v.SessionCount))
 		if v.Runtime != nil {
-			fmt.Fprintf(w, "- 准备耗时: %s\n- 分析耗时: %s\n- 总耗时: %s\n- 数据源: `%s`\n\n",
+			fmt.Fprintf(w, tr("- 准备耗时: %s\n- 分析耗时: %s\n- 总耗时: %s\n- 数据源: `%s`\n\n"),
 				formatDurationMs(v.Runtime.PrepareDurationMs),
 				formatDurationMs(v.Runtime.RecommendationDurationMs),
 				formatDurationMs(v.Runtime.TotalDurationMs),
 				v.Runtime.Source)
 		}
 		writePromptCategoriesMarkdown(w, v.ByCategory)
-		writeMarkdownNameCounts(w, "高频短指令", v.TopShortPrompts)
-		writeMarkdownNameCounts(w, "Top 项目", v.TopProjects)
+		writeMarkdownNameCounts(w, tr("高频短指令"), v.TopShortPrompts)
+		writeMarkdownNameCounts(w, tr("Top 项目"), v.TopProjects)
 		writePromptPreferencesMarkdown(w, v.Preferences)
 		if len(v.Samples) > 0 {
-			fmt.Fprintln(w, "## 样例")
+			fmt.Fprintln(w, tr("## 样例"))
 			fmt.Fprintln(w)
 			for _, sample := range v.Samples {
 				fmt.Fprintf(w, "- `%s` %s\n", sample.Timestamp, sample.Preview)
@@ -489,18 +489,18 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliSessionReport:
-		fmt.Fprintf(w, "# %s Sessions\n\n范围: %s\n\n", providerTitle(v.Provider), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("# %s Sessions\n\n范围: %s\n\n"), providerTitle(v.Provider), formatRange(v.TimeRange))
 		fmt.Fprintf(w, "- Session: %s\n- Plan: %s in / %s out\n- Task reminders: %s\n- Todo reminders: %s\n\n",
 			formatInt(v.TotalSessions),
 			formatInt(v.PlanLifecycle.EntryCount),
 			formatInt(v.PlanLifecycle.ExitCount),
 			formatInt(v.ReminderSummary.TaskReminderCount),
 			formatInt(v.ReminderSummary.TodoReminderCount))
-		writeSessionItemsMarkdown(w, "长会话", v.LongRunning)
-		writeSessionItemsMarkdown(w, "高失败会话", v.TopFailures)
+		writeSessionItemsMarkdown(w, tr("长会话"), v.LongRunning)
+		writeSessionItemsMarkdown(w, tr("高失败会话"), v.TopFailures)
 		writeSessionDiagnosticsMarkdown(w, v.SessionDiagnostics)
 		if len(v.FailureSamples) > 0 {
-			fmt.Fprintln(w, "## 失败样例")
+			fmt.Fprintln(w, tr("## 失败样例"))
 			fmt.Fprintln(w)
 			for _, sample := range v.FailureSamples {
 				fmt.Fprintf(w, "- `%s` `%s` `%s/%s` `%s`\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, sample.Project)
@@ -517,15 +517,15 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		writeMarkdownInsights(w, v.Insights)
 	case cliInspectFailuresReport:
-		fmt.Fprintf(w, "# %s Failure Inspection\n\n范围: %s\n\n", providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
-		fmt.Fprintf(w, "匹配样例: %s/%s\n\n", formatInt(v.Summary.MatchedSamples), formatInt(v.Summary.AvailableSamples))
-		writeMarkdownNameCounts(w, "Top 工具", v.Summary.TopTools)
-		writeMarkdownNameCounts(w, "Top 项目", v.Summary.TopProjects)
-		fmt.Fprintln(w, "## 样例")
+		fmt.Fprintf(w, tr("# %s Failure Inspection\n\n范围: %s\n\n"), providerTitle(cliProviderLabel()), formatRange(v.TimeRange))
+		fmt.Fprintf(w, tr("匹配样例: %s/%s\n\n"), formatInt(v.Summary.MatchedSamples), formatInt(v.Summary.AvailableSamples))
+		writeMarkdownNameCounts(w, tr("Top 工具"), v.Summary.TopTools)
+		writeMarkdownNameCounts(w, tr("Top 项目"), v.Summary.TopProjects)
+		fmt.Fprintln(w, tr("## 样例"))
 		fmt.Fprintln(w)
 		for _, sample := range v.Samples {
 			if sample.Nature != "" {
-				fmt.Fprintf(w, "- 性质 `%s`\n", sample.Nature)
+				fmt.Fprintf(w, tr("- 性质 `%s`\n"), sample.Nature)
 			}
 			fmt.Fprintf(w, "- `%s` `%s` `%s/%s` `%s`\n", sample.Timestamp, sample.Tool, sample.Category, sample.Reason, sample.Project)
 			if sample.ContentPreview != "" {
@@ -534,7 +534,7 @@ func writeMarkdown(value any, w io.Writer) error {
 		}
 		writeMarkdownInsights(w, v.Insights)
 	default:
-		return fmt.Errorf("不支持 markdown 输出类型 %T", value)
+		return fmt.Errorf(tr("不支持 markdown 输出类型 %T"), value)
 	}
 	return nil
 }
@@ -563,10 +563,10 @@ func writeFailureFilter(w io.Writer, filter cliInspectFailureFilter) {
 		parts = append(parts, "session="+filter.Session)
 	}
 	if len(parts) == 0 {
-		fmt.Fprintln(w, "过滤: none")
+		fmt.Fprintln(w, tr("过滤: none"))
 		return
 	}
-	fmt.Fprintf(w, "过滤: %s\n", strings.Join(parts, ", "))
+	fmt.Fprintf(w, tr("过滤: %s\n"), strings.Join(parts, ", "))
 }
 
 func writeSessionFilter(w io.Writer, filter cliSessionReportFilter) {
@@ -578,10 +578,10 @@ func writeSessionFilter(w io.Writer, filter cliSessionReportFilter) {
 		parts = append(parts, "project="+filter.Project)
 	}
 	if len(parts) == 0 {
-		fmt.Fprintln(w, "过滤: none")
+		fmt.Fprintln(w, tr("过滤: none"))
 		return
 	}
-	fmt.Fprintf(w, "过滤: %s\n", strings.Join(parts, ", "))
+	fmt.Fprintf(w, tr("过滤: %s\n"), strings.Join(parts, ", "))
 }
 
 func writePromptFilter(w io.Writer, filter cliPromptReportFilter) {
@@ -593,17 +593,17 @@ func writePromptFilter(w io.Writer, filter cliPromptReportFilter) {
 		parts = append(parts, "session="+filter.Session)
 	}
 	if len(parts) == 0 {
-		fmt.Fprintln(w, "过滤: none")
+		fmt.Fprintln(w, tr("过滤: none"))
 		return
 	}
-	fmt.Fprintf(w, "过滤: %s\n", strings.Join(parts, ", "))
+	fmt.Fprintf(w, tr("过滤: %s\n"), strings.Join(parts, ", "))
 }
 
 func writePromptCategoriesTable(w io.Writer, items []promptCategoryStat) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "输入类型:")
+	fmt.Fprintln(w, tr("输入类型:"))
 	for _, item := range items {
 		fmt.Fprintf(w, "  %-18s %s\n", item.Name, formatInt(item.Count))
 		for _, example := range item.Examples {
@@ -617,12 +617,12 @@ func writePromptPreferencesTable(w io.Writer, items []promptPreferenceItem) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "候选协作规则:")
+	fmt.Fprintln(w, tr("候选协作规则:"))
 	for _, item := range items {
 		fmt.Fprintf(w, "  [%s] %s · %s\n", strings.ToUpper(item.Confidence), item.Title, item.Summary)
-		fmt.Fprintf(w, "    建议: %s\n", item.Suggestion)
+		fmt.Fprintf(w, tr("    建议: %s\n"), item.Suggestion)
 		for _, evidence := range item.Evidence {
-			fmt.Fprintf(w, "    证据: %s\n", evidence.Preview)
+			fmt.Fprintf(w, tr("    证据: %s\n"), evidence.Preview)
 		}
 	}
 	fmt.Fprintln(w)
@@ -632,7 +632,7 @@ func writePromptCategoriesMarkdown(w io.Writer, items []promptCategoryStat) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "## 输入类型")
+	fmt.Fprintln(w, tr("## 输入类型"))
 	fmt.Fprintln(w)
 	for _, item := range items {
 		fmt.Fprintf(w, "- `%s`: %s\n", item.Name, formatInt(item.Count))
@@ -647,12 +647,12 @@ func writePromptPreferencesMarkdown(w io.Writer, items []promptPreferenceItem) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "## 候选协作规则")
+	fmt.Fprintln(w, tr("## 候选协作规则"))
 	fmt.Fprintln(w)
 	for _, item := range items {
 		fmt.Fprintf(w, "- **%s** (`%s`, %s): %s\n", item.Title, item.Confidence, formatInt(item.Count), item.Suggestion)
 		for _, evidence := range item.Evidence {
-			fmt.Fprintf(w, "  - 证据: %s\n", evidence.Preview)
+			fmt.Fprintf(w, tr("  - 证据: %s\n"), evidence.Preview)
 		}
 	}
 	fmt.Fprintln(w)
@@ -681,7 +681,7 @@ func writeSessionDiagnosticsTable(w io.Writer, items []cliSessionDiagnostic) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "异常解释:")
+	fmt.Fprintln(w, tr("异常解释:"))
 	for _, item := range items {
 		fmt.Fprintf(w, "  %-24s %8s  fail=%s/%s %s%%  tok=%s  %s\n",
 			item.SessionID,
@@ -692,19 +692,19 @@ func writeSessionDiagnosticsTable(w io.Writer, items []cliSessionDiagnostic) {
 			formatCompactInt(item.TotalTokens),
 			item.Project)
 		if len(item.Reasons) > 0 {
-			fmt.Fprintf(w, "    Top 原因: %s\n", joinNameCounts(item.Reasons))
+			fmt.Fprintf(w, tr("    Top 原因: %s\n"), joinNameCounts(item.Reasons))
 		}
 		if len(item.Tools) > 0 {
-			fmt.Fprintf(w, "    Top 工具: %s\n", joinNameCounts(item.Tools))
+			fmt.Fprintf(w, tr("    Top 工具: %s\n"), joinNameCounts(item.Tools))
 		}
 		if item.SlowestCall != nil {
-			fmt.Fprintf(w, "    最慢调用: %s %s %s\n",
+			fmt.Fprintf(w, tr("    最慢调用: %s %s %s\n"),
 				item.SlowestCall.Tool,
 				formatDurationMs(item.SlowestCall.DurationMs),
 				previewString(item.SlowestCall.Category, 80))
 		}
 		if len(item.Signals) > 0 {
-			fmt.Fprintf(w, "    信号: %s\n", strings.Join(item.Signals, ", "))
+			fmt.Fprintf(w, tr("    信号: %s\n"), strings.Join(item.Signals, ", "))
 		}
 		writeDrilldownsTable(w, item.NextSteps)
 	}
@@ -715,7 +715,7 @@ func writeHookStatsTable(w io.Writer, items []HookStatItem) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "Hook 运行时间与效果:")
+	fmt.Fprintln(w, tr("Hook 运行时间与效果:"))
 	fmt.Fprintf(w, "  %-22s %-16s %8s %8s %8s %7s %7s  %s\n", "NAME", "EVENT", "SUCCESS", "CANCEL", "ERROR", "FAIL%", "SESSIONS", "AVG")
 	for _, item := range items {
 		fmt.Fprintf(w, "  %-22.22s %-16.16s %8s %8s %8s %6.1f%% %7s  %s\n",
@@ -733,10 +733,10 @@ func writeHookStatsMarkdown(w io.Writer, items []HookStatItem) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "## Hook 运行时间与效果")
+	fmt.Fprintln(w, tr("## Hook 运行时间与效果"))
 	fmt.Fprintln(w)
 	for _, item := range items {
-		fmt.Fprintf(w, "- `%s` (%s): 成功 %s / 取消 %s / 失败 %s, 失败率 %.1f%%, 平均 %s, 涉及 %s session\n",
+		fmt.Fprintf(w, tr("- `%s` (%s): 成功 %s / 取消 %s / 失败 %s, 失败率 %.1f%%, 平均 %s, 涉及 %s session\n"),
 			item.HookName, item.HookEvent,
 			formatInt(item.SuccessCount), formatInt(item.CancelledCount), formatInt(item.ErrorCount),
 			item.FailureRate, formatDurationMs(int64(item.AvgDurationMs)), formatInt(item.SessionCount))
@@ -748,7 +748,7 @@ func writeSessionHooksTable(w io.Writer, items []SessionHookStat) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "该 Session 的 Hook 明细:")
+	fmt.Fprintln(w, tr("该 Session 的 Hook 明细:"))
 	fmt.Fprintf(w, "  %-22s %-16s %8s %8s %8s %7s  %s\n", "NAME", "EVENT", "SUCCESS", "CANCEL", "ERROR", "FAIL%", "AVG")
 	for _, item := range items {
 		fmt.Fprintf(w, "  %-22.22s %-16.16s %8s %8s %8s %6.1f%%  %s\n",
@@ -766,10 +766,10 @@ func writeSessionHooksMarkdown(w io.Writer, items []SessionHookStat) {
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "## 该 Session 的 Hook 明细")
+	fmt.Fprintln(w, tr("## 该 Session 的 Hook 明细"))
 	fmt.Fprintln(w)
 	for _, item := range items {
-		fmt.Fprintf(w, "- `%s` (%s): 成功 %s / 取消 %s / 失败 %s, 失败率 %.1f%%, 平均 %s\n",
+		fmt.Fprintf(w, tr("- `%s` (%s): 成功 %s / 取消 %s / 失败 %s, 失败率 %.1f%%, 平均 %s\n"),
 			item.HookName, item.HookEvent,
 			formatInt(item.SuccessCount), formatInt(item.CancelledCount), formatInt(item.ErrorCount),
 			item.FailureRate, formatDurationMs(int64(item.AvgDurationMs)))
@@ -800,7 +800,7 @@ func writeSessionDiagnosticsMarkdown(w io.Writer, items []cliSessionDiagnostic) 
 	if len(items) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "## 异常解释")
+	fmt.Fprintln(w, tr("## 异常解释"))
 	fmt.Fprintln(w)
 	for _, item := range items {
 		fmt.Fprintf(w, "- `%s`: %s, fail=%s/%s (%s%%), token=%s, `%s`\n",
@@ -812,16 +812,16 @@ func writeSessionDiagnosticsMarkdown(w io.Writer, items []cliSessionDiagnostic) 
 			formatCompactInt(item.TotalTokens),
 			item.Project)
 		if len(item.Reasons) > 0 {
-			fmt.Fprintf(w, "  - Top 原因: %s\n", joinNameCounts(item.Reasons))
+			fmt.Fprintf(w, tr("  - Top 原因: %s\n"), joinNameCounts(item.Reasons))
 		}
 		if len(item.Tools) > 0 {
-			fmt.Fprintf(w, "  - Top 工具: %s\n", joinNameCounts(item.Tools))
+			fmt.Fprintf(w, tr("  - Top 工具: %s\n"), joinNameCounts(item.Tools))
 		}
 		if item.SlowestCall != nil {
-			fmt.Fprintf(w, "  - 最慢调用: `%s` %s `%s`\n", item.SlowestCall.Tool, formatDurationMs(item.SlowestCall.DurationMs), item.SlowestCall.Category)
+			fmt.Fprintf(w, tr("  - 最慢调用: `%s` %s `%s`\n"), item.SlowestCall.Tool, formatDurationMs(item.SlowestCall.DurationMs), item.SlowestCall.Category)
 		}
 		if len(item.Signals) > 0 {
-			fmt.Fprintf(w, "  - 信号: `%s`\n", strings.Join(item.Signals, "`, `"))
+			fmt.Fprintf(w, tr("  - 信号: `%s`\n"), strings.Join(item.Signals, "`, `"))
 		}
 	}
 	fmt.Fprintln(w)
@@ -851,7 +851,7 @@ func writeDrilldownsTable(w io.Writer, commands []diagnosticCommand) {
 		parts = append(parts, "`"+command.Command+"`")
 	}
 	if len(parts) > 0 {
-		fmt.Fprintf(w, "  下钻: %s\n", strings.Join(parts, " / "))
+		fmt.Fprintf(w, tr("  下钻: %s\n"), strings.Join(parts, " / "))
 	}
 }
 
@@ -859,7 +859,7 @@ func writeDrilldownsMarkdown(w io.Writer, commands []diagnosticCommand) {
 	if len(commands) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "\n下钻命令:")
+	fmt.Fprintln(w, tr("\n下钻命令:"))
 	for _, command := range commands {
 		if command.Command == "" {
 			continue
@@ -874,26 +874,26 @@ func writeDrilldownsMarkdown(w io.Writer, commands []diagnosticCommand) {
 
 func writeDiagnosticDetailsTable(w io.Writer, item diagnosticFinding) {
 	if item.Trigger != nil {
-		fmt.Fprintf(w, "  触发: metric=%s; value=%s; threshold=%s; source=%s\n",
+		fmt.Fprintf(w, tr("  触发: metric=%s; value=%s; threshold=%s; source=%s\n"),
 			item.Trigger.Metric, item.Trigger.Value, item.Trigger.Threshold, item.Trigger.Source)
 		if item.Trigger.Rationale != "" {
-			fmt.Fprintf(w, "  触发解释: %s\n", item.Trigger.Rationale)
+			fmt.Fprintf(w, tr("  触发解释: %s\n"), item.Trigger.Rationale)
 		}
 	}
 	if len(item.Targets) > 0 {
-		fmt.Fprintf(w, "  优化目标: %s\n", strings.Join(item.Targets, ", "))
+		fmt.Fprintf(w, tr("  优化目标: %s\n"), strings.Join(item.Targets, ", "))
 	}
 	if len(item.RootCauses) > 0 {
-		fmt.Fprintln(w, "  根因候选:")
+		fmt.Fprintln(w, tr("  根因候选:"))
 		for _, cause := range item.RootCauses {
 			fmt.Fprintf(w, "    - %s [%s] -> %s: %s\n", cause.Type, cause.Confidence, cause.RecommendationTarget, cause.Summary)
 			if len(cause.Evidence) > 0 {
-				fmt.Fprintf(w, "      依据: %s\n", strings.Join(cause.Evidence, "; "))
+				fmt.Fprintf(w, tr("      依据: %s\n"), strings.Join(cause.Evidence, "; "))
 			}
 		}
 	}
 	if len(item.Examples) > 0 {
-		fmt.Fprintln(w, "  样例:")
+		fmt.Fprintln(w, tr("  样例:"))
 		for _, example := range item.Examples {
 			fmt.Fprintf(w, "    - %s %s/%s %s\n", example.Tool, example.Category, example.Reason, example.Project)
 			if example.ContentPreview != "" {
@@ -902,16 +902,16 @@ func writeDiagnosticDetailsTable(w io.Writer, item diagnosticFinding) {
 		}
 	}
 	if len(item.Actions) > 0 {
-		fmt.Fprintln(w, "  建议动作:")
+		fmt.Fprintln(w, tr("  建议动作:"))
 		for _, action := range item.Actions {
-			fmt.Fprintf(w, "    - %s: %s（%s）\n", action.Target, action.Action, action.Why)
+			fmt.Fprintf(w, "    - %s: %s (%s)\n", action.Target, action.Action, action.Why)
 		}
 	}
 }
 
 func writeDiagnosticDetailsMarkdown(w io.Writer, item diagnosticFinding) {
 	if item.Trigger != nil {
-		fmt.Fprintln(w, "\n触发条件:")
+		fmt.Fprintln(w, tr("\n触发条件:"))
 		fmt.Fprintf(w, "- metric: `%s`\n- value: `%s`\n- threshold: `%s`\n- source: `%s`\n",
 			item.Trigger.Metric, item.Trigger.Value, item.Trigger.Threshold, item.Trigger.Source)
 		if item.Trigger.Rationale != "" {
@@ -919,13 +919,13 @@ func writeDiagnosticDetailsMarkdown(w io.Writer, item diagnosticFinding) {
 		}
 	}
 	if len(item.Targets) > 0 {
-		fmt.Fprintln(w, "\n优化目标:")
+		fmt.Fprintln(w, tr("\n优化目标:"))
 		for _, target := range item.Targets {
 			fmt.Fprintf(w, "- `%s`\n", target)
 		}
 	}
 	if len(item.RootCauses) > 0 {
-		fmt.Fprintln(w, "\n根因候选:")
+		fmt.Fprintln(w, tr("\n根因候选:"))
 		for _, cause := range item.RootCauses {
 			fmt.Fprintf(w, "- `%s` (%s -> `%s`): %s\n", cause.Type, cause.Confidence, cause.RecommendationTarget, cause.Summary)
 			if len(cause.Evidence) > 0 {
@@ -936,7 +936,7 @@ func writeDiagnosticDetailsMarkdown(w io.Writer, item diagnosticFinding) {
 		}
 	}
 	if len(item.Examples) > 0 {
-		fmt.Fprintln(w, "\n样例:")
+		fmt.Fprintln(w, tr("\n样例:"))
 		for _, example := range item.Examples {
 			fmt.Fprintf(w, "- `%s` `%s/%s` `%s`\n", example.Tool, example.Category, example.Reason, example.Project)
 			if example.ContentPreview != "" {
@@ -945,11 +945,11 @@ func writeDiagnosticDetailsMarkdown(w io.Writer, item diagnosticFinding) {
 		}
 	}
 	if len(item.Actions) > 0 {
-		fmt.Fprintln(w, "\n建议动作:")
+		fmt.Fprintln(w, tr("\n建议动作:"))
 		for _, action := range item.Actions {
 			fmt.Fprintf(w, "- `%s`: %s\n", action.Target, action.Action)
 			if action.Why != "" {
-				fmt.Fprintf(w, "  - 原因: %s\n", action.Why)
+				fmt.Fprintf(w, tr("  - 原因: %s\n"), action.Why)
 			}
 		}
 	}
@@ -981,7 +981,7 @@ func writeInsights(w io.Writer, insights []string) {
 	if len(insights) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "\n主要发现:")
+	fmt.Fprintln(w, tr("\n主要发现:"))
 	for _, insight := range insights {
 		fmt.Fprintf(w, "- %s\n", insight)
 	}
@@ -1010,7 +1010,7 @@ func commandCompareFilterText(f cliCommandCompareFilter) string {
 
 func writeCommandCompareFilterLine(w io.Writer, f cliCommandCompareFilter) {
 	if line := commandCompareFilterText(f); line != "" {
-		fmt.Fprintf(w, "筛选: %s\n", line)
+		fmt.Fprintf(w, tr("筛选: %s\n"), line)
 	}
 }
 
@@ -1058,7 +1058,7 @@ func writeMarkdownInsights(w io.Writer, insights []string) {
 		return
 	}
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "## 主要发现")
+	fmt.Fprintln(w, tr("## 主要发现"))
 	fmt.Fprintln(w)
 	for _, insight := range insights {
 		fmt.Fprintf(w, "- %s\n", insight)
@@ -1067,7 +1067,7 @@ func writeMarkdownInsights(w io.Writer, insights []string) {
 
 func formatRange(value TimeRangeInfo) string {
 	if value.Preset == "custom" && value.Start != "" && value.End != "" {
-		return value.Start + " 至 " + value.End
+		return value.Start + tr(" 至 ") + value.End
 	}
 	if value.Preset != "" {
 		return value.Preset
@@ -1167,9 +1167,9 @@ func contextEvidence(context *ContextAnalysisData) []string {
 		// 取不到就不渲染，避免"摘要 0 条消息"看起来像真实数据。
 		summary := ""
 		if context.CompactMessagesSummary > 0 {
-			summary = fmt.Sprintf("  摘要 %s 条消息", formatInt(context.CompactMessagesSummary))
+			summary = fmt.Sprintf(tr("  摘要 %s 条消息"), formatInt(context.CompactMessagesSummary))
 		}
-		lines = append(lines, fmt.Sprintf("上下文压缩: %s 次  释放 %s token  耗时 %s%s",
+		lines = append(lines, fmt.Sprintf(tr("上下文压缩: %s 次  释放 %s token  耗时 %s%s"),
 			formatInt(context.ContextCompactions),
 			formatCompactInt(context.CompactDroppedTokens),
 			formatDurationMs(context.CompactDurationMs),
@@ -1177,17 +1177,17 @@ func contextEvidence(context *ContextAnalysisData) []string {
 	}
 	if context.APIRequests > 0 {
 		avg := int(context.TotalAPIRequestChars / int64(context.APIRequests))
-		lines = append(lines, fmt.Sprintf("API 请求体: %s 次  平均 %s 字符  最大 %s 字符（新版 Claude 记录，真实输入规模）",
+		lines = append(lines, fmt.Sprintf(tr("API 请求体: %s 次  平均 %s 字符  最大 %s 字符（新版 Claude 记录，真实输入规模）"),
 			formatInt(context.APIRequests), formatCompactInt(avg), formatCompactInt(context.MaxAPIRequestChars)))
 	}
 	if context.CompactMaxPreTokens > 0 {
-		lines = append(lines, fmt.Sprintf("单次压缩前最大上下文: %s token", formatCompactInt(context.CompactMaxPreTokens)))
+		lines = append(lines, fmt.Sprintf(tr("单次压缩前最大上下文: %s token"), formatCompactInt(context.CompactMaxPreTokens)))
 	}
 	if line := formatContextCategoryShares(context.CategoryShares, 4); line != "" {
-		lines = append(lines, "上下文构成: "+line)
+		lines = append(lines, tr("上下文构成: ")+line)
 	}
 	if context.PeakContextRatio > 0 {
-		lines = append(lines, fmt.Sprintf("上下文峰值占比: %.0f%%", context.PeakContextRatio*100))
+		lines = append(lines, fmt.Sprintf(tr("上下文峰值占比: %.0f%%"), context.PeakContextRatio*100))
 	}
 	return lines
 }

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   CartesianGrid,
@@ -37,27 +38,27 @@ export function ToolPerformanceChart({
 
   return (
     <ChartCard
-      title="工具性能"
-      description="按工具类别的调用数（柱）与错误率（线），定位慢与易错工具。"
+      title={t("工具性能", "Tool performance")}
+      description={t("按工具类别的调用数（柱）与错误率（线），定位慢与易错工具。", "Calls (bars) and error rates (line) by tool category.")}
       insight={
         has ? (
           <>
-            整体错误率 <strong>{overallRate.toFixed(2)}%</strong>
+            {t("整体错误率", "Overall error rate ")} <strong>{overallRate.toFixed(2)}%</strong>
             {slowest && (
               <>
-                ，最慢 <strong className="font-mono">{slowest.category}</strong>（均值{' '}
-                {((slowest.avg_duration_ms ?? 0) / 1000).toFixed(1)}s）
+                {t("，最慢", ". Slowest ")} <strong className="font-mono">{slowest.category}</strong>{t("（均值", " (average ")}{' '}
+                {((slowest.avg_duration_ms ?? 0) / 1000).toFixed(1)}s{t('）', ')')}
               </>
             )}
-            。
+            {t('。', '. ')}
             {!!data?.resident_count && (
-              <>平均耗时已排除 {data.resident_count} 次常驻进程，合计运行 {((data.resident_duration_ms ?? 0) / 60000).toFixed(1)} 分钟。</>
+              <>{t("平均耗时已排除", "Average duration excludes ")} {data.resident_count} {t("次常驻进程，合计运行", " long-running processes totaling ")} {((data.resident_duration_ms ?? 0) / 60000).toFixed(1)} {t("分钟。", " minutes.")}</>
             )}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有工具性能数据。'
+          t("该时间范围内没有工具性能数据。", "No performance data in this period.")
         )
       }
       height={380}
@@ -99,17 +100,17 @@ export function ToolPerformanceChart({
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
               formatter={(v: number, n: string) =>
-                n === '错误率%'
-                  ? [`${(v as number).toFixed(2)}%`, '错误率']
-                  : [(v as number).toLocaleString(), '调用数']
+                n === t("错误率%", "Error rate %")
+                  ? [`${(v as number).toFixed(2)}%`, t("错误率", "Error rate")]
+                  : [(v as number).toLocaleString(), t("调用数", "Calls")]
               }
             />
-            <Bar yAxisId="left" dataKey="call_count" name="调用数" fill="rgb(var(--primary))" radius={[4, 4, 0, 0]} />
+            <Bar yAxisId="left" dataKey="call_count" name={t("调用数", "Calls")} fill="rgb(var(--primary))" radius={[4, 4, 0, 0]} />
             <Line
               yAxisId="right"
               type="monotone"
               dataKey="error_rate"
-              name="错误率%"
+              name={t("错误率%", "Error rate %")}
               stroke="rgb(var(--destructive))"
               strokeWidth={2}
               dot={false}
@@ -117,7 +118,7 @@ export function ToolPerformanceChart({
           </ComposedChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有工具性能数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有工具性能数据。", "No performance data in this period.")} />
       )}
     </ChartCard>
   )

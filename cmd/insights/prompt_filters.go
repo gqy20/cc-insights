@@ -39,7 +39,7 @@ var (
 )
 
 func defaultExternalPromptFiltersPath() (string, bool) {
-	homeDir, err := os.UserHomeDir()
+	homeDir, err := insightsHomeDir()
 	if err != nil || homeDir == "" {
 		return "", false
 	}

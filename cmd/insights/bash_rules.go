@@ -100,7 +100,7 @@ func loadBashRulesData() (string, []byte, string, error) {
 	if path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return "", nil, "", fmt.Errorf("读取 Bash 规则失败: %w", err)
+			return "", nil, "", fmt.Errorf(tr("读取 Bash 规则失败: %w"), err)
 		}
 		abs, err := filepath.Abs(path)
 		if err != nil {
@@ -113,7 +113,7 @@ func loadBashRulesData() (string, []byte, string, error) {
 	if defaultPath, ok := defaultExternalBashRulesPath(); ok {
 		data, err := os.ReadFile(defaultPath)
 		if err != nil {
-			return "", nil, "", fmt.Errorf("读取 Bash 规则失败: %w", err)
+			return "", nil, "", fmt.Errorf(tr("读取 Bash 规则失败: %w"), err)
 		}
 		abs, err := filepath.Abs(defaultPath)
 		if err != nil {
@@ -125,14 +125,14 @@ func loadBashRulesData() (string, []byte, string, error) {
 
 	data, err := embeddedBashRules.ReadFile("rules/" + defaultBashRulesName)
 	if err != nil {
-		return "", nil, "", fmt.Errorf("读取内置 Bash 规则失败: %w", err)
+		return "", nil, "", fmt.Errorf(tr("读取内置 Bash 规则失败: %w"), err)
 	}
 	sum := sha256.Sum256(data)
 	return "embedded:" + hex.EncodeToString(sum[:]), data, "embedded", nil
 }
 
 func defaultExternalBashRulesPath() (string, bool) {
-	homeDir, err := os.UserHomeDir()
+	homeDir, err := insightsHomeDir()
 	if err != nil || homeDir == "" {
 		return "", false
 	}
@@ -146,10 +146,10 @@ func defaultExternalBashRulesPath() (string, bool) {
 func parseBashRules(data []byte, source string) (*bashRulesSet, error) {
 	var file bashRulesFile
 	if err := yaml.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("解析 Bash 规则失败 (%s): %w", source, err)
+		return nil, fmt.Errorf(tr("解析 Bash 规则失败 (%s): %w"), source, err)
 	}
 	if file.Version <= 0 {
-		return nil, fmt.Errorf("Bash 规则版本无效 (%s)", source)
+		return nil, fmt.Errorf(tr("Bash 规则版本无效 (%s)"), source)
 	}
 
 	rules := &bashRulesSet{
@@ -180,7 +180,7 @@ func parseBashRules(data []byte, source string) (*bashRulesSet, error) {
 			order:                  idx,
 		}
 		if err := compileBashRuleRegex(&rule); err != nil {
-			return nil, fmt.Errorf("解析 Bash 规则失败 (%s): %w", source, err)
+			return nil, fmt.Errorf(tr("解析 Bash 规则失败 (%s): %w"), source, err)
 		}
 		rules.Families = append(rules.Families, rule)
 	}

@@ -21,17 +21,17 @@ func loadPromptTopics(path string) ([]promptTopicRule, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("无法读取 --topic-rules")
+		return nil, fmt.Errorf("%s", tr("无法读取 --topic-rules"))
 	}
 	var rules []promptTopicRule
 	if json.Unmarshal(data, &rules) != nil || len(rules) == 0 {
-		return nil, fmt.Errorf("--topic-rules 需要非空 JSON 数组")
+		return nil, fmt.Errorf("%s", tr("--topic-rules 需要非空 JSON 数组"))
 	}
 	names := map[string]bool{"other": true}
 	for i, r := range rules {
 		re, err := regexp.Compile("(?i)" + r.Pattern)
 		if !promptLabel.MatchString(r.Name) || names[r.Name] || err != nil || re.MatchString("") {
-			return nil, fmt.Errorf("--topic-rules 第 %d 条名称或正则无效", i+1)
+			return nil, fmt.Errorf(tr("--topic-rules 第 %d 条名称或正则无效"), i+1)
 		}
 		names[r.Name] = true
 		rules[i].re = re

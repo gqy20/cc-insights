@@ -1,3 +1,4 @@
+import { t, demo, switchLanguage } from '@/i18n'
 import { BrowserPanel } from '@/components/dashboard/BrowserPanel'
 import { useFilters } from '@/hooks/useFilters'
 import { useView } from '@/hooks/useView'
@@ -63,7 +64,7 @@ function App() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold font-serif tracking-tight">cc-insights</h1>
               <Badge variant={selectedProvider === 'codex' ? 'default' : 'secondary'} className="font-mono">
-                {isOverview ? providerLabel(selectedProvider) : view === 'browser' ? 'AI 浏览器' : '跨渠道对比'}
+                {isOverview ? providerLabel(selectedProvider) : view === 'browser' ? t("AI 浏览器", "AI browser") : t("跨渠道对比", "Compare agents")}
               </Badge>
               {version && (
                 <span className="font-mono text-xs font-normal text-muted-foreground">
@@ -71,14 +72,14 @@ function App() {
                 </span>
               )}
             </div>
-            <nav aria-label="页面导航" className="flex gap-1 rounded-lg bg-secondary p-1">
+            <nav aria-label={t("页面导航", "Page navigation")} className="flex gap-1 rounded-lg bg-secondary p-1">
               <Button
                 size="sm"
                 variant={isOverview ? 'default' : 'ghost'}
                 onClick={() => setView('overview')}
                 className="px-3"
               >
-                总览
+                {t("总览", "Overview")}
               </Button>
               <Button
                 size="sm"
@@ -86,10 +87,10 @@ function App() {
                 onClick={() => setView('compare')}
                 className="px-3"
               >
-                跨渠道对比
+                {t("跨渠道对比", "Compare agents")}
               </Button>
               <Button size="sm" variant={view === 'browser' ? 'default' : 'ghost'} onClick={() => setView('browser')}>
-                AI 浏览器
+                {t("AI 浏览器", "AI browser")}
               </Button>
             </nav>
           </div>
@@ -107,6 +108,8 @@ function App() {
                 </Button>
               ))}
             </div>
+            {demo && <Badge variant="secondary">{t('演示数据', 'Demo data')}</Badge>}
+            <Button variant="ghost" size="sm" onClick={switchLanguage}>{t('English', '中文')}</Button>
             <ThemeToggle />
           </div>
         </header>
@@ -119,10 +122,10 @@ function App() {
           <div className="mt-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
             {isInitialLoading ? (
               <>
-                正在加载 {providerLabel(selectedProvider ?? 'claude')} 数据，冷缓存首次构建可能需要几十秒。
+                {t("正在加载", "Loading")} {providerLabel(selectedProvider ?? 'claude')} {t("数据，冷缓存首次构建可能需要几十秒。", "data. Initial indexing may take a minute.")}
               </>
             ) : (
-              <span className="text-destructive">数据加载失败，请检查后端日志或缩小时间范围后重试。</span>
+              <span className="text-destructive">{t("数据加载失败，请检查后端日志或缩小时间范围后重试。", "Could not load data. Check the server logs or try a shorter date range.")}</span>
             )}
           </div>
         )}
@@ -138,14 +141,14 @@ function App() {
               ))
             : (
               <>
-                <KpiCard label="消息" value={s.messages.toLocaleString()} spark={trend.messages} />
+                <KpiCard label={t("消息", "Messages")} value={s.messages.toLocaleString()} spark={trend.messages} />
                 <KpiCard
-                  label="会话"
+                  label={t("会话", "Sessions")}
                   value={s.sessions.toLocaleString()}
                   spark={trend.sessions}
                 />
                 <KpiCard
-                  label="失败率"
+                  label={t("失败率", "Failure rate")}
                   value={s.failure_rate.toFixed(2)}
                   unit="%"
                   deltaGoodWhenUp={false}
@@ -156,23 +159,23 @@ function App() {
             )}
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">诊断建议</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("诊断建议", "Recommendations")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          基于当前时间范围与过滤条件的诊断、证据与建议动作。
+          {t("基于当前时间范围与过滤条件的诊断、证据与建议动作。", "Review the evidence and next steps for your current selection.")}
         </p>
         <section className="mt-3">
           <DiagnosticList />
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">证据下钻</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("证据下钻", "Explore the evidence")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          失败、命令、Token、Session、工具明细，跟随当前过滤条件。
+          {t("失败、命令、Token、Session、工具明细，跟随当前过滤条件。", "Inspect failures, commands, tokens, sessions and tools using the filters above.")}
         </p>
         <section className="mt-3">
           <DrilldownPanel />
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">使用</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("使用", "Usage")}</h2>
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="xl:col-span-2">
             <DailyTrendChart
@@ -195,7 +198,7 @@ function App() {
           </div>
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">质量</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("质量", "Quality")}</h2>
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <ToolModelFailureChart
             data={dashboard.data?.tool_analysis}
@@ -218,7 +221,7 @@ function App() {
           </div>
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">成本</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("成本", "Cost")}</h2>
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="xl:col-span-2">
             <CostAnalysisChart
@@ -237,7 +240,7 @@ function App() {
           <ContextStatsChart data={dashboard.data?.cost_analysis?.context} loading={dashboard.isLoading} />
         </section>
 
-        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">运行时</h2>
+        <h2 className="mt-8 text-lg font-semibold font-serif tracking-tight">{t("运行时", "Runtime")}</h2>
         <section className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <SessionChart stats={dashboard.data?.sessions} loading={dashboard.isLoading} />
           <SessionAnalysisChart
@@ -263,7 +266,7 @@ function App() {
 
         {overview.isError && (
           <p className="mt-4 text-sm text-destructive">
-            概览加载失败，请确认后端 /api 可达。
+            {t("概览加载失败，请确认后端 /api 可达。", "Could not load the overview. Check the API connection.")}
           </p>
         )}
           </>
@@ -293,7 +296,7 @@ function providerLabel(provider: string): string {
   if (provider === 'zcode') return 'ZCode'
   if (provider === 'qoder') return 'Qoder'
   if (provider === 'dsh') return 'DSH'
-  if (provider === 'all') return '全渠道合并'
+  if (provider === 'all') return t("全渠道合并", "All providers")
   return provider
 }
 

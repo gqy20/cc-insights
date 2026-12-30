@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useDiagnostics } from '@/api/hooks'
 import { useFilters } from '@/hooks/useFilters'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,12 +19,12 @@ export function DiagnosticList() {
   }
 
   if (q.isError) {
-    return <p className="text-sm text-destructive">诊断加载失败。</p>
+    return <p className="text-sm text-destructive">{t("诊断加载失败。", "Could not load recommendations.")}</p>
   }
 
   const recs = q.data?.recommendations ?? []
   if (recs.length === 0) {
-    return <p className="text-sm text-muted-foreground">该时间范围内没有诊断建议。</p>
+    return <p className="text-sm text-muted-foreground">{t("该时间范围内没有诊断建议。", "No recommendations for this period.")}</p>
   }
 
   return (

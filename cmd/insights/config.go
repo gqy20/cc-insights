@@ -9,6 +9,9 @@ import (
 
 // Config 应用配置
 type Config struct {
+	Language    string
+	Demo        bool
+	demoRoot    string
 	DataDir     string
 	CacheDir    string
 	ListenAddr  string
@@ -43,7 +46,7 @@ const (
 
 func defaultConfig() Config {
 	// 家目录：~/.cc-insights/（缓存、配置、日志统一管理）
-	homeDir, _ := os.UserHomeDir()
+	homeDir, _ := insightsHomeDir()
 	insightsHome := filepath.Join(homeDir, ".cc-insights")
 
 	// 默认数据目录：~/.claude（Claude Code 数据根目录，只读引用）
@@ -68,6 +71,8 @@ func init() {
 
 // registerConfigFlags 注册所有命令通用的配置 flag（数据/缓存/规则路径）。
 func registerConfigFlags(fs *flag.FlagSet, target *Config) {
+	fs.StringVar(&target.Language, "lang", "zh", "输出语言 zh 或 en")
+	fs.BoolVar(&target.Demo, "demo", false, "使用隔离的合成数据，不读取本地历史")
 	fs.StringVar(&target.DataDir, "data", target.DataDir, "数据目录路径 (默认: ~/.claude)")
 	fs.StringVar(&target.CacheDir, "cache", target.CacheDir, "缓存目录路径 (默认: ~/.cc-insights/cache/)")
 	fs.StringVar(&target.RulesPath, "rules", target.RulesPath, "Bash 命令分类规则 YAML 路径")
@@ -101,7 +106,7 @@ func (p *Provider) Set(value string) error {
 		*p = provider
 		return nil
 	default:
-		return fmt.Errorf("未知 provider %q，可选: claude|codex|opencode|pi|zcode|qoder|dsh|auto", value)
+		return fmt.Errorf(tr("未知 provider %q，可选: claude|codex|opencode|pi|zcode|qoder|dsh|all|auto"), value)
 	}
 }
 
@@ -214,7 +219,7 @@ func looksLikeZCodeDataDir(dataDir string) bool {
 }
 
 func defaultDataDirForProvider(provider Provider) string {
-	homeDir, _ := os.UserHomeDir()
+	homeDir, _ := insightsHomeDir()
 	switch provider {
 	case ProviderCodex:
 		return filepath.Join(homeDir, ".codex")

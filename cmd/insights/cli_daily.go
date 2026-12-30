@@ -87,7 +87,7 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 	isAll := providers[0] == ProviderAll
 	if isAll {
 		if cfg.DataDirExplicit {
-			return nil, fmt.Errorf("--provider all 不支持自定义 --data（各渠道使用各自默认数据目录）")
+			return nil, fmt.Errorf("%s", tr("--provider all 不支持自定义 --data（各渠道使用各自默认数据目录）"))
 		}
 		providers = allMergeProviderList
 	}
@@ -108,13 +108,13 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 			cache, err = cache.materialize(blockQuery{projects: true})
 		}
 		if err != nil {
-			Warn("daily digest 跳过 provider", "provider", string(provider), "error", err.Error())
+			Warn(tr("daily digest 跳过 provider"), "provider", string(provider), "error", err.Error())
 			continue
 		}
 		for date, day := range cache.DailyStats {
 			dayStart, err := parseDateOnly(date)
 			if err != nil {
-				return nil, fmt.Errorf("无效的缓存日期 %q: %w", date, err)
+				return nil, fmt.Errorf(tr("无效的缓存日期 %q: %w"), date, err)
 			}
 			row := dailyDigestRow{
 				DayZone: cache.DayZone,
@@ -190,7 +190,7 @@ func buildDailyDigestRows(device string) ([]dailyDigestRow, error) {
 		}
 	}
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("没有可导出的数据（各渠道缓存为空或不可用）")
+		return nil, fmt.Errorf("%s", tr("没有可导出的数据（各渠道缓存为空或不可用）"))
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].Date != rows[j].Date {
@@ -229,7 +229,7 @@ func readDailyDigestRows(path string) ([]dailyDigestRow, error) {
 		line++
 		var row dailyDigestRow
 		if err := json.Unmarshal(scanner.Bytes(), &row); err != nil {
-			Warn("daily digest 旧行解析失败，跳过", "path", path, "line", line)
+			Warn(tr("daily digest 旧行解析失败，跳过"), "path", path, "line", line)
 			continue
 		}
 		if row.Date == "" || row.Provider == "" {
@@ -285,12 +285,12 @@ func mergeDailyDigestRows(existing, fresh []dailyDigestRow) []dailyDigestRow {
 // rewrite=true 时跳过合并，退回全量快照重写：以当前源数据为准，清掉幽灵行。
 func writeDailyDigestFile(path string, rows []dailyDigestRow, rewrite bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return fmt.Errorf("创建导出目录失败: %w", err)
+		return fmt.Errorf(tr("创建导出目录失败: %w"), err)
 	}
 	if !rewrite {
 		existing, err := readDailyDigestRows(path)
 		if err != nil {
-			return fmt.Errorf("读取既有导出失败: %w", err)
+			return fmt.Errorf(tr("读取既有导出失败: %w"), err)
 		}
 		if len(existing) > 0 {
 			// 跨日重分桶会让旧键消失，按键覆盖无法判断旧行是迁移还是历史缺失。
@@ -301,7 +301,7 @@ func writeDailyDigestFile(path string, rows []dailyDigestRow, rewrite bool) erro
 			}
 			for _, old := range existing {
 				if z, ok := zones[source{old.Device, old.Provider}]; ok && z != old.DayZone {
-					return fmt.Errorf("日报分日口径已变更，未写入旧文件。请使用 --out 导出到新文件，核对历史覆盖后再切换")
+					return fmt.Errorf("%s", tr("日报分日口径已变更，未写入旧文件。请使用 --out 导出到新文件，核对历史覆盖后再切换"))
 				}
 			}
 			rows = mergeDailyDigestRows(existing, rows)
@@ -310,19 +310,19 @@ func writeDailyDigestFile(path string, rows []dailyDigestRow, rewrite bool) erro
 	tmp := path + ".tmp"
 	f, err := os.Create(tmp)
 	if err != nil {
-		return fmt.Errorf("写导出文件失败: %w", err)
+		return fmt.Errorf(tr("写导出文件失败: %w"), err)
 	}
 	enc := json.NewEncoder(f)
 	for _, row := range rows {
 		if err := enc.Encode(row); err != nil {
 			f.Close()
 			os.Remove(tmp)
-			return fmt.Errorf("编码导出行失败: %w", err)
+			return fmt.Errorf(tr("编码导出行失败: %w"), err)
 		}
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("写导出文件失败: %w", err)
+		return fmt.Errorf(tr("写导出文件失败: %w"), err)
 	}
 	return os.Rename(tmp, path)
 }
@@ -352,7 +352,7 @@ func runDailyDigest(opts cliOptions) error {
 		if err := writeDailyDigestFile(out, rows, opts.Rewrite); err != nil {
 			return err
 		}
-		Info("daily digest 已写入", "path", out, "rows", len(rows), "device", device, "merge", !opts.Rewrite)
+		Info(tr("daily digest 已写入"), "path", out, "rows", len(rows), "device", device, "merge", !opts.Rewrite)
 		if opts.Watch <= 0 {
 			// 单次模式向 stdout 报告位置，方便脚本/人取用
 			fmt.Fprintf(os.Stderr, "daily digest: %s (%d rows, device=%s)\n", out, len(rows), device)
@@ -364,15 +364,15 @@ func runDailyDigest(opts cliOptions) error {
 		return writeOnce()
 	}
 	// 实时模式：增量缓存（tail/文件级复用）让每次刷新秒级完成
-	Info("daily digest watch 启动", "interval", opts.Watch.String(), "out", opts.Out, "device", device)
+	Info(tr("daily digest watch 启动"), "interval", opts.Watch.String(), "out", opts.Out, "device", device)
 	if err := writeOnce(); err != nil {
-		Warn("daily digest 首次导出失败", "error", err.Error())
+		Warn(tr("daily digest 首次导出失败"), "error", err.Error())
 	}
 	ticker := time.NewTicker(opts.Watch)
 	defer ticker.Stop()
 	for range ticker.C {
 		if err := writeOnce(); err != nil {
-			Warn("daily digest 刷新失败", "error", err.Error())
+			Warn(tr("daily digest 刷新失败"), "error", err.Error())
 		}
 	}
 	return nil

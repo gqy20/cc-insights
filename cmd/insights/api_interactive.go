@@ -124,7 +124,7 @@ func handleOverviewAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	diagnostics := buildCLIRecommendationReport(data, cliOptions{Limit: 3})
+	diagnostics := requestLocale(r).buildCLIRecommendationReport(data, cliOptions{Limit: 3})
 	payload := buildOverviewData(data, diagnostics, filter)
 	sendInteractiveJSON(w, payload, source, data.TimeRange, filter, startedAt)
 }
@@ -141,11 +141,12 @@ func handleDiagnosticsAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := buildCLIRecommendationReport(data, filter.toCLIOptions())
+	report := requestLocale(r).buildCLIRecommendationReport(data, filter.toCLIOptions())
 	report.Recommendations = filterDiagnosticFindings(report.Recommendations, filter)
 	report.TotalFindings = len(report.Recommendations)
 	report.ByCategory = countFindingsByCategory(report.Recommendations)
-	report.Insights = buildRecommendationInsights(report)
+	report.Insights = requestLocale(r).buildRecommendationInsights(report)
+	requestLocale(r).addResidentInsight(&report, data)
 	sendInteractiveJSON(w, report, source, data.TimeRange, filter, startedAt)
 }
 
@@ -161,7 +162,7 @@ func handleDetailFailuresAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := buildCLIInspectFailuresReport(data, filter.toCLIOptions())
+	report := requestLocale(r).buildCLIInspectFailuresReport(data, filter.toCLIOptions())
 	sendInteractiveJSON(w, report, source, data.TimeRange, filter, startedAt)
 }
 
@@ -177,7 +178,7 @@ func handleDetailCommandsAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := buildCLICommandReport(data, filter.Limit)
+	report := requestLocale(r).buildCLICommandReport(data, filter.Limit)
 	if filter.Family != "" {
 		report.ByFamily = filterCommandFamilies(report.ByFamily, filter.Family)
 	}
@@ -196,7 +197,7 @@ func handleDetailTokensAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := buildCLICostReport(data, filter.Limit)
+	report := requestLocale(r).buildCLICostReport(data, filter.Limit)
 	report.ByProject = filterCostProjects(report.ByProject, filter.Project)
 	report.BySession = filterSlice(report.BySession, func(item CostSessionStat) bool {
 		return matchContains(filter.Session, item.SessionID) && matchContains(filter.Project, item.Project)
@@ -217,7 +218,7 @@ func handleDetailSessionsAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := buildCLISessionReport(data, filter.toCLIOptions())
+	report := requestLocale(r).buildCLISessionReport(data, filter.toCLIOptions())
 	sendInteractiveJSON(w, report, source, data.TimeRange, filter, startedAt)
 }
 
@@ -234,6 +235,9 @@ func handleDetailToolsAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	report := buildToolsDetailReport(data, filter)
+	for i, v := range report.Insights {
+		report.Insights[i] = requestLocale(r).text(v)
+	}
 	sendInteractiveJSON(w, report, source, data.TimeRange, filter, startedAt)
 }
 

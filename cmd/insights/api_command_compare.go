@@ -41,6 +41,11 @@ func handleCommandCompareAPI(w http.ResponseWriter, r *http.Request) {
 		sendInteractiveError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	localized := *report
+	lang := requestLocale(r)
+	localized.Capabilities = lang.providerCapabilitiesList(report.Providers)
+	localized.Insights = lang.buildCommandCompareInsights(&localized)
+	report = &localized
 	source := "cache"
 	if cached {
 		source = "command-compare-cache"

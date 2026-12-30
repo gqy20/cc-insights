@@ -39,14 +39,14 @@ func currentDiagnosticRules() (*diagnosticRulesFile, error) {
 	}
 	data, err := embeddedDiagnosticRules.ReadFile("rules/diagnostics.yml")
 	if err != nil {
-		return nil, fmt.Errorf("读取内置诊断规则失败: %w", err)
+		return nil, fmt.Errorf(tr("读取内置诊断规则失败: %w"), err)
 	}
 	var file diagnosticRulesFile
 	if err := yaml.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("解析内置诊断规则失败: %w", err)
+		return nil, fmt.Errorf(tr("解析内置诊断规则失败: %w"), err)
 	}
 	if file.Version <= 0 {
-		return nil, fmt.Errorf("诊断规则版本无效")
+		return nil, fmt.Errorf("%s", tr("诊断规则版本无效"))
 	}
 	cachedDiagnosticRules = &file
 	return cachedDiagnosticRules, nil

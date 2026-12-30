@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -41,24 +42,24 @@ export function FileAnalysisChart({
 
   return (
     <ChartCard
-      title="文件编辑热度"
-      description="高频读写文件，定位核心工作区与改动热点。"
+      title={t("文件编辑热度", "File activity")}
+      description={t("高频读写文件，定位核心工作区与改动热点。", "Frequently read and edited files.")}
       insight={
         has ? (
           <>
             {totals && (
               <>
-                共 <strong>{(totals.unique_files ?? 0).toLocaleString()}</strong> 文件，读{' '}
-                <strong>{(totals.total_reads ?? 0).toLocaleString()}</strong> / 改{' '}
-                <strong>{(totals.total_edits ?? 0).toLocaleString()}</strong>。{' '}
+                {t("共", "Total")} <strong>{(totals.unique_files ?? 0).toLocaleString()}</strong> {t("文件，读", " files, reads")}{' '}
+                <strong>{(totals.total_reads ?? 0).toLocaleString()}</strong> {t("/ 改", "/ edits")}{' '}
+                <strong>{(totals.total_edits ?? 0).toLocaleString()}</strong>{t('。', '. ')}{' '}
               </>
             )}
-            最热 <strong className="font-mono">{hot.name}</strong>。
+            {t("最热", "Most active")} <strong className="font-mono">{hot.name}</strong>{t('。', '. ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有文件编辑数据。'
+          t("该时间范围内没有文件编辑数据。", "No file edits in this period.")
         )
       }
       height={420}
@@ -82,12 +83,12 @@ export function FileAnalysisChart({
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
               labelFormatter={(_, p) => p?.[0]?.payload?.path ?? ''}
             />
-            <Bar dataKey="read_count" stackId="a" name="读" fill="rgb(var(--primary) / 0.55)" />
-            <Bar dataKey="edit_count" stackId="a" name="改" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="read_count" stackId="a" name={t("读", "Reads")} fill="rgb(var(--primary) / 0.55)" />
+            <Bar dataKey="edit_count" stackId="a" name={t("改", "Edits")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有文件编辑数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有文件编辑数据。", "No file edits in this period.")} />
       )}
     </ChartCard>
   )

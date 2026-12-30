@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useEffect, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { Moon, Sun } from 'lucide-react'
@@ -17,8 +18,8 @@ export function ThemeToggle() {
       variant="outline"
       size="icon"
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      aria-label="切换主题"
-      title={isDark ? '切换到亮色' : '切换到暗色'}
+      aria-label={t("切换主题", "Change theme")}
+      title={isDark ? t("切换到亮色", "Switch to light mode") : t("切换到暗色", "Switch to dark mode")}
     >
       {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </Button>

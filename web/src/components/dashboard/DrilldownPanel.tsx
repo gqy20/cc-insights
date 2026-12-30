@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import * as React from 'react'
 import { useState } from 'react'
 import { useDetail } from '@/api/hooks'
@@ -30,31 +31,31 @@ function compact(n: number): string {
 
 const KINDS: Record<DetailKind, KindCfg> = {
   failures: {
-    label: '失败样例',
+    label: t("失败样例", "Failure samples"),
     listKey: 'samples',
     cols: [
-      { header: '工具', cell: (r) => <span className="font-mono">{String(r.tool ?? '-')}</span> },
-      { header: '原因', cell: (r) => String(r.reason ?? r.kind ?? '-') },
-      { header: '模型', cell: (r) => String(r.model ?? '-') },
-      { header: '项目', cell: (r) => <span className="text-muted-foreground">{basename(String(r.project ?? '-'))}</span> },
+      { header: t("工具", "Tool"), cell: (r) => <span className="font-mono">{String(r.tool ?? '-')}</span> },
+      { header: t("原因", "Reason"), cell: (r) => String(r.reason ?? r.kind ?? '-') },
+      { header: t("模型", "Model"), cell: (r) => String(r.model ?? '-') },
+      { header: t("项目", "Project"), cell: (r) => <span className="text-muted-foreground">{basename(String(r.project ?? '-'))}</span> },
     ],
   },
   commands: {
-    label: '命令',
+    label: t("命令", "Commands"),
     listKey: 'by_command',
     cols: [
-      { header: '命令', cell: (r) => <span className="font-mono">{String(r.command_name ?? '-')}</span> },
-      { header: '调用', cell: (r) => Number(r.call_count ?? 0).toLocaleString() },
-      { header: '失败', cell: (r) => Number(r.failure_count ?? 0).toLocaleString() },
-      { header: '失败率', cell: (r) => `${Number(r.failure_rate ?? 0).toFixed(2)}%` },
+      { header: t("命令", "Commands"), cell: (r) => <span className="font-mono">{String(r.command_name ?? '-')}</span> },
+      { header: t("调用", "Calls"), cell: (r) => Number(r.call_count ?? 0).toLocaleString() },
+      { header: t("失败", "Failed"), cell: (r) => Number(r.failure_count ?? 0).toLocaleString() },
+      { header: t("失败率", "Failure rate"), cell: (r) => `${Number(r.failure_rate ?? 0).toFixed(2)}%` },
     ],
   },
   tokens: {
-    label: 'Token',
+    label: t("Token", "Tokens"),
     listKey: 'by_model',
     cols: [
-      { header: '模型', cell: (r) => <span className="font-mono">{String(r.model ?? '-')}</span> },
-      { header: '请求', cell: (r) => Number(r.request_count ?? 0).toLocaleString() },
+      { header: t("模型", "Model"), cell: (r) => <span className="font-mono">{String(r.model ?? '-')}</span> },
+      { header: t("请求", "Requests"), cell: (r) => Number(r.request_count ?? 0).toLocaleString() },
       {
         header: 'Token',
         cell: (r) =>
@@ -63,26 +64,26 @@ const KINDS: Record<DetailKind, KindCfg> = {
               Number(r.input_tokens ?? 0) + Number(r.output_tokens ?? 0),
           ),
       },
-      { header: '成本', cell: (r) => formatMoney(Number(r.cost_usd ?? r.cost_cny ?? 0), r.cost_usd ? 'USD' : 'CNY') },
+      { header: t("成本", "Cost"), cell: (r) => formatMoney(Number(r.cost_usd ?? r.cost_cny ?? 0), r.cost_usd ? 'USD' : 'CNY') },
     ],
   },
   sessions: {
-    label: 'Session',
+    label: t("Session", "Sessions"),
     listKey: 'long_running',
     cols: [
       { header: 'Session', cell: (r) => <span className="font-mono">{String(r.session_id ?? '-').slice(0, 8)}</span> },
-      { header: '项目', cell: (r) => <span className="text-muted-foreground">{basename(String(r.project ?? '-'))}</span> },
-      { header: '状态', cell: (r) => String(r.status ?? r.outcome ?? '-') },
+      { header: t("项目", "Project"), cell: (r) => <span className="text-muted-foreground">{basename(String(r.project ?? '-'))}</span> },
+      { header: t("状态", "Status"), cell: (r) => String(r.status ?? r.outcome ?? '-') },
     ],
   },
   tools: {
-    label: '工具',
+    label: t("工具", "Tools"),
     listKey: 'by_category',
     cols: [
-      { header: '类别', cell: (r) => <span className="font-mono">{String(r.category ?? '-')}</span> },
-      { header: '调用', cell: (r) => Number(r.call_count ?? 0).toLocaleString() },
-      { header: '错误', cell: (r) => Number(r.error_count ?? 0).toLocaleString() },
-      { header: '错误率', cell: (r) => `${Number(r.error_rate ?? 0).toFixed(2)}%` },
+      { header: t("类别", "Category"), cell: (r) => <span className="font-mono">{String(r.category ?? '-')}</span> },
+      { header: t("调用", "Calls"), cell: (r) => Number(r.call_count ?? 0).toLocaleString() },
+      { header: t("错误", "Errors"), cell: (r) => Number(r.error_count ?? 0).toLocaleString() },
+      { header: t("错误率", "Error rate"), cell: (r) => `${Number(r.error_rate ?? 0).toFixed(2)}%` },
     ],
   },
 }
@@ -141,7 +142,7 @@ export function DrilldownPanel() {
             ) : list.length === 0 ? (
               <tr>
                 <td colSpan={cfg.cols.length} className="px-3 py-6 text-center text-muted-foreground">
-                  无数据
+                  {t("无数据", "No data")}
                 </td>
               </tr>
             ) : (

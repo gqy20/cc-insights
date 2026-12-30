@@ -99,5 +99,8 @@ func repeatedCommandFailures(events []CommandFailureEvent) []RepeatedCommandFail
 }
 
 func (r RepeatedCommandFailure) summary(provider string) string {
-	return fmt.Sprintf("%s [%s] 失败 %d 次，首末间隔 %s · %s / %s · 会话 %s", r.Command, r.Fingerprint, r.Count, time.Duration(r.SpanMs)*time.Millisecond, firstNonEmpty(r.AgentID, provider), r.Model, r.SessionID)
+	return locale(cfg.Language).repeatSummary(r, provider)
+}
+func (lang locale) repeatSummary(r RepeatedCommandFailure, provider string) string {
+	return fmt.Sprintf(lang.text("%s [%s] 失败 %d 次，首末间隔 %s · %s / %s · 会话 %s"), lang.commandLabel(r.Command), r.Fingerprint, r.Count, time.Duration(r.SpanMs)*time.Millisecond, firstNonEmpty(r.AgentID, provider), r.Model, r.SessionID)
 }

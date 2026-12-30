@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useState } from 'react'
 import {
   Bar,
@@ -37,23 +38,23 @@ export function FailureReasonChart({
 
   return (
     <ChartCard
-      title={nature ? "确认失败性质" : "失败原因"}
-      description={nature ? "每次确认失败只计入一种性质，分类由错误信号推断。" : "按原因、类别拆解失败来源。"}
+      title={nature ? t("确认失败性质", "Failure types") : t("失败原因", "Failure reasons")}
+      description={nature ? t("每次确认失败只计入一种性质，分类由错误信号推断。", "Each confirmed failure is assigned one type based on its error signals.") : t("按原因、类别拆解失败来源。", "Failures by category and reason.")}
       insight={
         has ? (
           <>
             {groups.length > 0 && (
               <button type="button" className="mr-2 underline underline-offset-2" onClick={() => setShowNature(!nature)}>
-                {nature ? '查看原始原因' : '按性质查看'}
+                {nature ? t("查看原始原因", "Show original reasons") : t("按性质查看", "Group by type")}
               </button>
             )}
-            共 <strong>{total.toLocaleString()}</strong> 次失败，{nature ? '最多的性质' : '主因'}{' '}
-            <strong className="font-mono">{top.reason}</strong>（{top.count} 次）。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("次失败，", " failures. ")}{nature ? t("最多的性质", "Most frequent type") : t("主因", "Main reason")}{' '}
+            <strong className="font-mono">{top.reason}</strong>{t('（', ' (')}{top.count} {t("次）。", " times).")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有失败原因细分数据。'
+          t("该时间范围内没有失败原因细分数据。", "No failure breakdown in this period.")
         )
       }
       height={420}
@@ -73,11 +74,11 @@ export function FailureReasonChart({
               axisLine={false}
             />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgb(var(--destructive) / 0.15)' }} />
-            <Bar dataKey="count" name="次数" fill="rgb(var(--destructive))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="count" name={t("次数", "Count")} fill="rgb(var(--destructive))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有失败原因细分数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有失败原因细分数据。", "No failure breakdown in this period.")} />
       )}
     </ChartCard>
   )

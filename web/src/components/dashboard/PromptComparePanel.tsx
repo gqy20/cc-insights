@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
@@ -49,7 +50,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 function channelLabel(provider: string): string {
   const [base, sub] = provider.split(':')
   const label = PROVIDER_LABELS[base] ?? base
-  return sub ? `${label} 子代理` : label
+  return sub ? `${label} ${t("子代理", "Subagent")}` : label
 }
 
 function keyFor(provider: string): string {
@@ -121,14 +122,14 @@ export function PromptComparePanel() {
     <Card>
       <CardHeader className="flex-row flex-nowrap items-center justify-between gap-3 space-y-0 border-b py-3">
         <div className="flex min-w-0 items-baseline gap-2">
-          <CardTitle className="shrink-0 text-base">跨渠道提示词数量</CardTitle>
+          <CardTitle className="shrink-0 text-base">{t("跨渠道提示词数量", "Prompts by provider")}</CardTitle>
           <span className="truncate text-xs text-muted-foreground">
-            按天统计真人输入；固定比较全部渠道。
+            {t("按天统计真人输入；固定比较全部渠道。", "Daily human input across all providers.")}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">
-            {q.data ? `${q.data.total.toLocaleString()} 条` : '未加载'}
+            {q.data ? `${q.data.total.toLocaleString()} ${t("条", " rows")}` : t("未加载", "Not loaded")}
           </span>
           <Button
             size="sm"
@@ -136,22 +137,22 @@ export function PromptComparePanel() {
             onClick={load}
             disabled={q.isFetching}
           >
-            {q.data ? '刷新' : '加载'}
+            {q.data ? t("刷新", "Refresh") : t("加载", "Load")}
           </Button>
         </div>
       </CardHeader>
       <CardContent className="p-4">
         {!enabled ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            提示词统计需要扫描原始会话日志；点击右上角“加载”开始。
+            {t("提示词统计需要扫描原始会话日志；点击右上角“加载”开始。", "Click Load to scan original session logs for prompts.")}
           </div>
         ) : q.isLoading ? (
           <Skeleton className="h-[220px] w-full rounded-lg" />
         ) : q.isError ? (
-          <div className="py-12 text-center text-sm text-destructive">提示词统计加载失败。</div>
+          <div className="py-12 text-center text-sm text-destructive">{t("提示词统计加载失败。", "Could not load prompt counts.")}</div>
         ) : !hasData ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            当前筛选下没有人类提示词记录。
+            {t("当前筛选下没有人类提示词记录。", "No human prompts match these filters.")}
           </div>
         ) : (
           <>

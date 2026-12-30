@@ -1,3 +1,4 @@
+import { demo, t } from '@/i18n'
 import { useFilters } from '@/hooks/useFilters'
 import { useView } from '@/hooks/useView'
 import type { Filters } from '@/api/types'
@@ -45,11 +46,11 @@ export function CompareFilterBar() {
           setView('overview')
         }}
         className={providerSelectClass}
-        aria-label="切换单渠道总览"
-        title="跨渠道对比固定比较全部渠道；选择渠道会回到对应总览页。"
+        aria-label={t("切换单渠道总览", "View a provider")}
+        title={t("跨渠道对比固定比较全部渠道；选择渠道会回到对应总览页。", "Comparison includes all providers. Select one to open its overview.")}
       >
-        <option value="">切换单渠道总览…</option>
-        {PROVIDERS.map((provider) => (
+        <option value="">{t("切换单渠道总览…", "View a provider…")}</option>
+        {PROVIDERS.filter((p) => !demo || p === 'claude' || p === 'codex').map((provider) => (
           <option key={provider} value={provider}>
             {PROVIDER_LABELS[provider]}
           </option>
@@ -59,14 +60,14 @@ export function CompareFilterBar() {
         type="search"
         value={filters.project ?? ''}
         onChange={(e) => setFilters({ project: e.target.value || undefined })}
-        placeholder="项目路径片段，如 8bit"
+        placeholder={t("项目路径片段，如 8bit", "Project path contains, e.g. 8bit")}
         className={fieldClass}
       />
       <input
         type="search"
         value={filters.model ?? ''}
         onChange={(e) => setFilters({ model: e.target.value || undefined })}
-        placeholder="模型名片段，如 GLM-5.4"
+        placeholder={t("模型名片段，如 GLM-5.4", "Model contains, e.g. GLM-5.4")}
         className={fieldClass}
       />
       {(filters.project || filters.model) && (
@@ -75,11 +76,11 @@ export function CompareFilterBar() {
           size="sm"
           onClick={() => setFilters({ project: undefined, model: undefined })}
         >
-          清空
+          {t("清空", "Clear")}
         </Button>
       )}
       <span className="text-xs text-muted-foreground">
-        跨渠道固定比较全部渠道；选择渠道会回到对应总览。
+        {t("跨渠道固定比较全部渠道；选择渠道会回到对应总览。", "Select a provider to return to its overview.")}
       </span>
     </div>
   )

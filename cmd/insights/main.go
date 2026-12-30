@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -8,7 +10,10 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 )
 
@@ -24,11 +29,11 @@ func runWebServer() error {
 	// 初始化日志系统（在所有操作之前）
 	logDir := filepath.Join(filepath.Dir(cfg.CacheDir), "logs")
 	if err := InitLogger(logDir); err != nil {
-		fmt.Fprintf(os.Stderr, "日志初始化失败: %v\n", err)
+		fmt.Fprintf(os.Stderr, tr("日志初始化失败: %v\n"), err)
 	}
 	defer CloseLogger()
 
-	Info("cc-insights Dashboard 启动",
+	Info(tr("cc-insights Dashboard 启动"),
 		"version", version,
 		"commit", commit,
 		"provider", cfg.Provider,
@@ -36,19 +41,19 @@ func runWebServer() error {
 
 	// 验证数据目录
 	if _, err := os.Stat(cfg.DataDir); os.IsNotExist(err) {
-		Error("数据目录不存在", "path", cfg.DataDir)
-		Info("提示: 使用 -data 参数指定数据目录")
-		return fmt.Errorf("数据目录不存在: %s", cfg.DataDir)
+		Error(tr("数据目录不存在"), "path", cfg.DataDir)
+		Info(tr("提示: 使用 -data 参数指定数据目录"))
+		return fmt.Errorf(tr("数据目录不存在: %s"), cfg.DataDir)
 	}
 
-	Info("配置信息",
+	Info(tr("配置信息"),
 		"data_dir", cfg.DataDir,
 		"cache_dir", cfg.CacheDir,
 		"provider", cfg.Provider,
 		"listen_addr", cfg.ListenAddr,
 	)
 
-	Info("缓存将在首次 API 请求时按 provider 初始化")
+	Info(tr("缓存将在首次 API 请求时按 provider 初始化"))
 
 	// 路由
 	mux := http.NewServeMux()
@@ -77,18 +82,31 @@ func runWebServer() error {
 	// 包装日志中间件
 	handler := LoggingMiddleware(mux)
 
-	Info("服务就绪",
-		"url", "http://localhost"+cfg.ListenAddr,
-		"dashboard", "http://localhost"+cfg.ListenAddr+"/dashboard",
-	)
+	address := cfg.ListenAddr
+	if strings.HasPrefix(address, ":") {
+		address = "localhost" + address
+	}
+	if cfg.Demo {
+		fmt.Fprintln(os.Stderr, "http://"+address+"/dashboard")
+	} else {
+		Info(tr("服务就绪"), "url", "http://"+address, "dashboard", "http://"+address+"/dashboard")
+	}
 	// 后台预热跨渠道对比使用的 provider cache，避免首个 API 请求触发全量冷加载。
-	prewarmProviderCaches(cfg)
+	if !cfg.Demo {
+		prewarmProviderCaches(cfg)
+	}
 	// 枚举局域网/Tailscale/ZeroTier 等外部可达地址，方便分享给同网段或 overlay 内的设备。
 	for _, u := range accessibleDashboardURLs(cfg.ListenAddr) {
-		Info("可访问地址", u.Iface, u.URL)
+		Info(tr("可访问地址"), u.Iface, u.URL)
 	}
-	if err := http.ListenAndServe(cfg.ListenAddr, handler); err != nil {
-		Error("启动失败", "error", err.Error())
+	server := &http.Server{Addr: cfg.ListenAddr, Handler: handler}
+	if cfg.Demo {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		go func() { <-ctx.Done(); server.Close() }()
+	}
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		Error(tr("启动失败"), "error", err.Error())
 		return err
 	}
 	return nil
@@ -100,7 +118,11 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Redirect(w, r, "/dashboard", http.StatusFound)
+	dest := "/dashboard"
+	if r.URL.RawQuery != "" {
+		dest += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, dest, http.StatusFound)
 }
 
 // dashboardPageHandler 返回 React SPA 入口（cmd/insights/static/dist/index.html）。
@@ -108,10 +130,17 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 func dashboardPageHandler(w http.ResponseWriter, r *http.Request) {
 	indexBytes, err := distIndexBytes()
 	if err != nil {
-		http.Error(w, "Dashboard 资源缺失，请先构建前端 (make web-build)", http.StatusInternalServerError)
+		http.Error(w, tr("Dashboard 资源缺失，请先构建前端 (make web-build)"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if cfg.Language == "en" {
+		indexBytes = bytes.Replace(indexBytes, []byte("Claude Code 使用诊断"), []byte("Agent diagnostics"), 1)
+		indexBytes = bytes.Replace(indexBytes, []byte("lang=\"zh-CN\""), []byte("lang=\"en\""), 1)
+	}
+	if cfg.Demo {
+		indexBytes = bytes.Replace(indexBytes, []byte("<html "), []byte("<html data-demo=\"true\" "), 1)
+	}
 	w.Write(indexBytes)
 }
 
@@ -156,7 +185,7 @@ func reloadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":       "ok",
-		"message":      "数据已刷新",
+		"message":      tr("数据已刷新"),
 		"duration_sec": time.Since(start).Seconds(),
 		"messages":     messages,
 		"sessions":     sessions,

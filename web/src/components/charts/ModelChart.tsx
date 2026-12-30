@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -33,18 +34,18 @@ export function ModelChart({ data, loading }: { data?: ModelUsageItem[]; loading
 
   return (
     <ChartCard
-      title="模型使用"
-      description="对比不同模型的请求量与 Token 占比。"
+      title={t("模型使用", "Model usage")}
+      description={t("对比不同模型的请求量与 Token 占比。", "Requests and token share by model.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> 次请求，主力模型{' '}
-            <strong className="font-mono">{shortModel(rows[0].label)}</strong>。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("次请求，主力模型", " requests. Leading model")}{' '}
+            <strong className="font-mono">{shortModel(rows[0].label)}</strong>{t('。', '. ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有模型使用数据。'
+          t("该时间范围内没有模型使用数据。", "No model usage in this period.")
         )
       }
       height={360}
@@ -67,14 +68,14 @@ export function ModelChart({ data, loading }: { data?: ModelUsageItem[]; loading
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
               formatter={(v: number, n: string) =>
-                n === 'tokens' ? [v.toLocaleString(), 'Token'] : [v.toLocaleString(), '请求']
+                n === 'tokens' ? [v.toLocaleString(), 'Token'] : [v.toLocaleString(), t("请求", "Requests")]
               }
             />
             <Bar dataKey="count" name="count" fill="rgb(var(--primary))" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有模型使用数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有模型使用数据。", "No model usage in this period.")} />
       )}
     </ChartCard>
   )

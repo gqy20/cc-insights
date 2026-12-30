@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useState } from 'react'
 import {
   Bar,
@@ -91,27 +92,26 @@ export function CostAnalysisChart({
 
   return (
     <ChartCard
-      title="Token 成本"
-      description={`按模型拆解 Token 消耗与${currency === 'USD' ? '美元' : '人民币'}成本（输入/输出/缓存读${cacheWriteAvailable ? '/缓存写' : ''}），定位成本主力。`}
-      coverage={cacheWriteAvailable ? undefined : '缓存写 —'}
+      title={t("Token 成本", "Token cost")}
+      description={`${t("按模型拆解 Token 消耗与", "Usage by model in ")}${currency === 'USD' ? t("美元", "USD") : t("人民币", "CNY")}${t("成本（输入/输出/缓存读", " (input/output/cache reads")}${cacheWriteAvailable ? t("/缓存写", "/writes") : ''}${t("），定位成本主力。", ").")}`}
+      coverage={cacheWriteAvailable ? undefined : t("缓存写 —", "Cache writes unavailable")}
       coverageTone="warning"
       insight={
         has ? (
           <>
-            共 <strong>{compact(totalTokens)}</strong> Token、成本{' '}
-            <strong>{formatMoney(totalCost, currency)}</strong>（输入 {formatMoney(breakdown.input, currency)} / 输出{' '}
-            {formatMoney(breakdown.output, currency)} / 缓存读 {formatMoney(breakdown.cacheRead, currency)}
-            {cacheWriteAvailable ? ` / 缓存写 ${formatMoney(breakdown.cacheCreation, currency)}` : ' / 缓存写 —'}），
-            缓存读占比 <strong>{cacheReadRatio.toFixed(1)}%</strong>，主力{' '}
-            <strong className="font-mono">{top.label}</strong>。
+            {t("共", "Total")} <strong>{compact(totalTokens)}</strong> {t("Token、成本", " tokens, cost ")}{' '}
+            <strong>{formatMoney(totalCost, currency)}</strong>{t("（输入", " (input ")} {formatMoney(breakdown.input, currency)} {t("/ 输出", "/ output")}{' '}
+            {formatMoney(breakdown.output, currency)} {t("/ 缓存读", "/ cache reads")} {formatMoney(breakdown.cacheRead, currency)}
+            {cacheWriteAvailable ? ` ${t("/ 缓存写", "/ cache writes")} ${formatMoney(breakdown.cacheCreation, currency)}` : t("/ 缓存写 —", "/ cache writes unavailable")}{t("），\n            缓存读占比", "), cache read share ")} <strong>{cacheReadRatio.toFixed(1)}%</strong>{t("，主力", ". Leading model ")}{' '}
+            <strong className="font-mono">{top.label}</strong>{t('。', '. ')}
             {!cacheWriteAvailable && capabilities?.cache_note && (
-              <span className="text-muted-foreground">（{capabilities.cache_note}）</span>
+              <span className="text-muted-foreground">{t('（', ' (')}{capabilities.cache_note}{t('）', ')')}</span>
             )}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Token 成本数据。'
+          t("该时间范围内没有 Token 成本数据。", "No cost data in this period.")
         )
       }
       height={360}
@@ -128,7 +128,7 @@ export function CostAnalysisChart({
                 : 'bg-muted text-muted-foreground hover:bg-muted/80'
             }`}
           >
-            {m === 'cost' ? `成本 ${currency === 'USD' ? '$' : '¥'}` : 'Token'}
+            {m === 'cost' ? `${t("成本", "Cost")} ${currency === 'USD' ? '$' : '¥'}` : 'Token'}
           </button>
         ))}
       </div>
@@ -164,27 +164,27 @@ export function CostAnalysisChart({
             <Legend wrapperStyle={{ fontSize: 11 }} />
             {isCost ? (
               <>
-                <Bar dataKey={inputCostKey} name="输入" stackId="m" fill={COST_COLORS.input} />
-                <Bar dataKey={outputCostKey} name="输出" stackId="m" fill={COST_COLORS.output} />
-                <Bar dataKey={cacheReadCostKey} name="缓存读" stackId="m" fill={COST_COLORS.cacheRead} />
+                <Bar dataKey={inputCostKey} name={t("输入", "Input")} stackId="m" fill={COST_COLORS.input} />
+                <Bar dataKey={outputCostKey} name={t("输出", "Output")} stackId="m" fill={COST_COLORS.output} />
+                <Bar dataKey={cacheReadCostKey} name={t("缓存读", "Cache reads")} stackId="m" fill={COST_COLORS.cacheRead} />
                 {cacheWriteAvailable && (
-                  <Bar dataKey={cacheCreationCostKey} name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                  <Bar dataKey={cacheCreationCostKey} name={t("缓存写", "Cache writes")} stackId="m" fill={COST_COLORS.cacheCreation} />
                 )}
               </>
             ) : (
               <>
-                <Bar dataKey="input_tokens" name="输入" stackId="m" fill={COST_COLORS.input} />
-                <Bar dataKey="output_tokens" name="输出" stackId="m" fill={COST_COLORS.output} />
-                <Bar dataKey="cache_read_input_tokens" name="缓存读" stackId="m" fill={COST_COLORS.cacheRead} />
+                <Bar dataKey="input_tokens" name={t("输入", "Input")} stackId="m" fill={COST_COLORS.input} />
+                <Bar dataKey="output_tokens" name={t("输出", "Output")} stackId="m" fill={COST_COLORS.output} />
+                <Bar dataKey="cache_read_input_tokens" name={t("缓存读", "Cache reads")} stackId="m" fill={COST_COLORS.cacheRead} />
                 {cacheWriteAvailable && (
-                  <Bar dataKey="cache_creation_input_tokens" name="缓存写" stackId="m" fill={COST_COLORS.cacheCreation} />
+                  <Bar dataKey="cache_creation_input_tokens" name={t("缓存写", "Cache writes")} stackId="m" fill={COST_COLORS.cacheCreation} />
                 )}
               </>
             )}
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Token 成本数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Token 成本数据。", "No cost data in this period.")} />
       )}
     </ChartCard>
   )

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   CartesianGrid,
@@ -42,18 +43,18 @@ export function ToolModelFailureChart({
 
   return (
     <ChartCard
-      title="模型 × 工具失败"
-      description="交叉分析模型与工具的失败数（柱）与失败率（线）。"
+      title={t("模型 × 工具失败", "Model and tool failures")}
+      description={t("交叉分析模型与工具的失败数（柱）与失败率（线）。", "Failure counts (bars) and rates (line) by model and tool.")}
       insight={
         has ? (
           <>
-            共 <strong>{totalFail.toLocaleString()}</strong> 次失败，最差组合{' '}
-            <strong className="font-mono">{worst.label}</strong>（{worst.failure_count} 次，{(worst.failure_rate ?? 0).toFixed(2)}%）。
+            {t("共", "Total")} <strong>{totalFail.toLocaleString()}</strong> {t("次失败，最差组合", " failures. Highest rate")}{' '}
+            <strong className="font-mono">{worst.label}</strong>{t('（', ' (')}{worst.failure_count} {t("次，", " times, ")}{(worst.failure_rate ?? 0).toFixed(2)}%{t('）。', '). ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有工具失败或缺失结果关联。'
+          t("该时间范围内没有工具失败或缺失结果关联。", "No tool failures or missing results in this period.")
         )
       }
       height={420}
@@ -95,17 +96,17 @@ export function ToolModelFailureChart({
               contentStyle={tooltipStyle}
               cursor={{ fill: 'rgb(var(--destructive) / 0.1)' }}
               formatter={(v: number, n: string) =>
-                n === '失败率%'
-                  ? [`${(v as number).toFixed(2)}%`, '失败率']
-                  : [(v as number).toLocaleString(), '失败数']
+                n === t("失败率%", "Failure rate %")
+                  ? [`${(v as number).toFixed(2)}%`, t("失败率", "Failure rate")]
+                  : [(v as number).toLocaleString(), t("失败数", "Failures")]
               }
             />
-            <Bar yAxisId="left" dataKey="failure_count" name="失败数" fill="rgb(var(--destructive))" radius={[4, 4, 0, 0]} />
+            <Bar yAxisId="left" dataKey="failure_count" name={t("失败数", "Failures")} fill="rgb(var(--destructive))" radius={[4, 4, 0, 0]} />
             <Line
               yAxisId="right"
               type="monotone"
               dataKey="failure_rate"
-              name="失败率%"
+              name={t("失败率%", "Failure rate %")}
               stroke="rgb(var(--primary))"
               strokeWidth={2}
               dot={false}
@@ -113,7 +114,7 @@ export function ToolModelFailureChart({
           </ComposedChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有工具失败或缺失结果关联。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有工具失败或缺失结果关联。", "No tool failures or missing results in this period.")} />
       )}
     </ChartCard>
   )

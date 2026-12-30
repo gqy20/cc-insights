@@ -230,7 +230,27 @@ type diagnosticCommand struct {
 }
 
 func runCLI(args []string) error {
-	if len(args) > 0 && isHelpRequest(args[0]) {
+	previousLanguage := cfg.Language
+	cfg.Language = "zh"
+	defer func() { cfg.Language = previousLanguage }()
+	for i, a := range args {
+		if (a == "--lang" || a == "-lang") && i+1 < len(args) {
+			cfg.Language = args[i+1]
+		}
+		if strings.HasPrefix(a, "--lang=") || strings.HasPrefix(a, "-lang=") {
+			_, cfg.Language, _ = strings.Cut(a, "=")
+		}
+	}
+	if cfg.Language != "en" && cfg.Language != "zh" {
+		return fmt.Errorf("--lang must be zh or en")
+	}
+	helpArgs := args
+	if len(args) > 1 && (args[0] == "--lang" || args[0] == "-lang") {
+		helpArgs = args[2:]
+	} else if len(args) > 0 && (strings.HasPrefix(args[0], "--lang=") || strings.HasPrefix(args[0], "-lang=")) {
+		helpArgs = args[1:]
+	}
+	if len(helpArgs) > 0 && isHelpRequest(helpArgs[0]) {
 		printGlobalHelp(os.Stdout)
 		return nil
 	}
@@ -238,7 +258,7 @@ func runCLI(args []string) error {
 	resolved := resolveCLICommand(args)
 	cmd := lookupCommand(resolved.Name)
 	if cmd == nil {
-		return fmt.Errorf("未知命令 %q，运行 cc-insights help 查看用法", resolved.Name)
+		return fmt.Errorf(tr("未知命令 %q，运行 cc-insights help 查看用法"), resolved.Name)
 	}
 
 	opts, err := parseCLIOptions(cmd, resolved.Args)
@@ -247,6 +267,9 @@ func runCLI(args []string) error {
 			return nil
 		}
 		return err
+	}
+	if opts.Demo {
+		return runDemo(cmd, opts)
 	}
 	cfg = opts.Config
 	return cmd.Run(opts)
@@ -314,16 +337,40 @@ func parseCLIOptions(cmd *Command, args []string) (cliOptions, error) {
 	}
 	if (cmd.Name == "rec" && opts.Prompts) || cmd.Name == "ses" || cmd.Name == "why" {
 		if cmd.Name == "rec" && fs.NArg() != 0 {
-			return opts, fmt.Errorf("提示词命令不接受位置参数")
+			return opts, fmt.Errorf("%s", tr("提示词命令不接受位置参数"))
 		}
 		var err error
 		fs.Visit(func(f *flag.Flag) {
 			if (f.Name == "session" || f.Name == "project") && strings.TrimSpace(f.Value.String()) == "" {
-				err = fmt.Errorf("--%s 不能为空", f.Name)
+				err = fmt.Errorf(tr("--%s 不能为空"), f.Name)
 			}
 		})
 		if err != nil {
 			return opts, err
+		}
+	}
+	for _, extra := range fs.Args() {
+		if extra == "--demo" || extra == "-demo" || strings.HasPrefix(extra, "--demo=") {
+			return opts, fmt.Errorf("--demo must precede positional arguments")
+		}
+	}
+	if opts.Demo {
+		var conflict string
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "data", "cache", "rules", "pricing", "topic-rules", "watch":
+				conflict = f.Name
+			}
+		})
+		if conflict != "" {
+			return opts, fmt.Errorf("--demo cannot be combined with --%s", conflict)
+		}
+		switch opts.Provider {
+		case ProviderAuto:
+			opts.Provider = ProviderCodex
+		case ProviderAll, ProviderClaude, ProviderCodex:
+		default:
+			return opts, fmt.Errorf("--demo supports codex, claude or all")
 		}
 	}
 	normalizeParsedConfig(&opts.Config, fs)
@@ -388,23 +435,23 @@ func prepareCLIDataForRecommendations() (*CacheFile, error) {
 
 func prepareCLIDataWithCacheRefresh(refreshStale bool) (*CacheFile, error) {
 	if _, err := os.Stat(cfg.DataDir); os.IsNotExist(err) {
-		return nil, fmt.Errorf("数据目录不存在: %s", cfg.DataDir)
+		return nil, fmt.Errorf(tr("数据目录不存在: %s"), cfg.DataDir)
 	}
 	logDir := filepath.Join(filepath.Dir(cfg.CacheDir), "logs")
 	if err := InitLogger(logDir); err != nil {
-		return nil, fmt.Errorf("日志初始化失败: %w", err)
+		return nil, fmt.Errorf(tr("日志初始化失败: %w"), err)
 	}
 	if !refreshStale {
 		if loaded, err := loadReusableCacheSnapshot(); err == nil {
-			Info("使用现有缓存快照", "messages", loaded.TotalMessages, "sessions", loaded.TotalSessions)
+			Info(tr("使用现有缓存快照"), "messages", loaded.TotalMessages, "sessions", loaded.TotalSessions)
 			return loaded, nil
 		} else {
-			Warn("缓存快照不可复用，将刷新缓存", "error", err.Error())
+			Warn(tr("缓存快照不可复用，将刷新缓存"), "error", err.Error())
 		}
 	}
 	cache, err := refreshCacheForConfig(cfg, false)
 	if err != nil {
-		Warn("缓存初始化失败，将使用实时解析模式", "error", err.Error())
+		Warn(tr("缓存初始化失败，将使用实时解析模式"), "error", err.Error())
 	}
 	return cache, nil
 }
@@ -418,7 +465,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 		}
 		builder := CacheBuilder{Provider: cfg.Provider, DataDir: cfg.DataDir, CachePath: cachePath}
 		if builder.needsRebuild(cache) {
-			return nil, fmt.Errorf("分块缓存已过期")
+			return nil, fmt.Errorf("%s", tr("分块缓存已过期"))
 		}
 		return cache, nil
 	}
@@ -429,7 +476,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 	lastDataMod, modErr := cb.GetLastDataModified()
 	diagnostics := diagnosticsCachePath(cachePath)
 	if info, err := os.Stat(diagnostics); err == nil && modErr == nil && lastDataMod.After(info.ModTime()) {
-		return nil, fmt.Errorf("数据已更新于 %s，快照过期", lastDataMod.Format("2006-01-02 15:04:05"))
+		return nil, fmt.Errorf(tr("数据已更新于 %s，快照过期"), lastDataMod.Format("2006-01-02 15:04:05"))
 	}
 	cache, err := LoadCacheFile(diagnostics)
 	if err != nil || cache.DailyRuntime == nil {
@@ -439,25 +486,25 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 		return nil, err
 	}
 	if !cache.currentCalendar() {
-		return nil, fmt.Errorf("缓存版本或时区不匹配，需要重建")
+		return nil, fmt.Errorf("%s", tr("缓存版本或时区不匹配，需要重建"))
 	}
 	if cache.Provider != string(resolveProvider(cfg.Provider, cfg.DataDir)) {
-		return nil, fmt.Errorf("缓存 provider %s != %s", cache.Provider, cfg.Provider)
+		return nil, fmt.Errorf(tr("缓存 provider %s != %s"), cache.Provider, cfg.Provider)
 	}
 	if cache.DataDir != "" && !sameDataDir(cache.DataDir, cfg.DataDir) {
-		return nil, fmt.Errorf("缓存数据目录 %s != %s", cache.DataDir, cfg.DataDir)
+		return nil, fmt.Errorf(tr("缓存数据目录 %s != %s"), cache.DataDir, cfg.DataDir)
 	}
 	rulesHash, err := currentBashRulesHash()
 	if err != nil {
 		return nil, err
 	}
 	if cache.BashRulesHash != rulesHash {
-		return nil, fmt.Errorf("Bash 规则已变更")
+		return nil, fmt.Errorf("%s", tr("Bash 规则已变更"))
 	}
 	// 数据有更新时快照即为过期，避免 err/why 等轻量路径在活跃
 	// session 期间静默输出旧数据（刷新走文件级增量，代价可控）。
 	if modErr == nil && lastDataMod.After(cache.LastUpdate) {
-		return nil, fmt.Errorf("数据已更新于 %s，快照过期", lastDataMod.Format("2006-01-02 15:04:05"))
+		return nil, fmt.Errorf(tr("数据已更新于 %s，快照过期"), lastDataMod.Format("2006-01-02 15:04:05"))
 	}
 	return cache, nil
 }
@@ -465,7 +512,7 @@ func loadReusableCacheSnapshot() (*CacheFile, error) {
 func timeFilterFromCLIOptions(opts cliOptions) (TimeFilter, string, error) {
 	if opts.Start != "" || opts.End != "" {
 		if opts.Start == "" || opts.End == "" {
-			return TimeFilter{}, "", fmt.Errorf("--start 和 --end 必须同时提供")
+			return TimeFilter{}, "", fmt.Errorf("%s", tr("--start 和 --end 必须同时提供"))
 		}
 		tf, err := NewTimeFilterCustom(opts.Start, opts.End)
 		return tf, "custom", err
@@ -480,7 +527,7 @@ func timeFilterFromCLIOptions(opts cliOptions) (TimeFilter, string, error) {
 	switch RangePreset(preset) {
 	case Range24Hours, Range7Days, Range30Days, Range90Days:
 	default:
-		return TimeFilter{}, "", fmt.Errorf("不支持的 preset %q，支持 24h|7d|30d|90d|all", preset)
+		return TimeFilter{}, "", fmt.Errorf(tr("不支持的 preset %q，支持 24h|7d|30d|90d|all"), preset)
 	}
 	return NewTimeFilterFromPreset(RangePreset(preset)), preset, nil
 }
@@ -562,16 +609,16 @@ func buildSummaryInsights(data *DashboardData, summary cliSummary) []string {
 			}
 		}
 		if top.MessageCount > 0 {
-			insights = append(insights, fmt.Sprintf("最活跃星期是 %s，消息数 %s。", top.WeekdayName, formatInt(top.MessageCount)))
+			insights = append(insights, fmt.Sprintf(tr("最活跃星期是 %s，消息数 %s。"), tr(top.WeekdayName), formatInt(top.MessageCount)))
 		}
 	}
 	if data.FailureAnalysis != nil && data.FailureAnalysis.TotalFailures > 0 {
 		if top, ok := topConfirmedFailureReason(data.FailureAnalysis.ByReason); ok {
-			insights = append(insights, fmt.Sprintf("失败最多的原因是 %s/%s，共 %s 次。", top.Category, top.Reason, formatInt(top.Count)))
+			insights = append(insights, fmt.Sprintf(tr("失败最多的原因是 %s/%s，共 %s 次。"), top.Category, top.Reason, formatInt(top.Count)))
 		}
 	}
 	if summary.Tokens > 0 {
-		insights = append(insights, fmt.Sprintf("Token 总量 %s，Top 模型 %s。", formatCompactInt(summary.Tokens), summary.TopModel))
+		insights = append(insights, fmt.Sprintf(tr("Token 总量 %s，Top 模型 %s。"), formatCompactInt(summary.Tokens), summary.TopModel))
 	}
 	return insights
 }
@@ -597,9 +644,9 @@ func buildCLIFailureReport(data *DashboardData, limit int) cliFailureReport {
 		report.ByToolReason = limitSlice(data.FailureAnalysis.ByToolReason, limit)
 	}
 	if report.TotalSuspected > 0 {
-		suspectInsight := fmt.Sprintf("另有疑似失败 %s 次（仅文本/子串命中，未计入失败率）", formatInt(report.TotalSuspected))
+		suspectInsight := fmt.Sprintf(tr("另有疑似失败 %s 次（仅文本/子串命中，未计入失败率）"), formatInt(report.TotalSuspected))
 		if top, ok := topSuspectedFailureReason(report.SuspectedByReason); ok {
-			suspectInsight += fmt.Sprintf("；Top 疑似原因 %s/%s，共 %s 次，可用 why --reason %s 下钻。",
+			suspectInsight += fmt.Sprintf(tr("；Top 疑似原因 %s/%s，共 %s 次，可用 why --reason %s 下钻。"),
 				top.Category, top.Reason, formatInt(top.Count), top.Reason)
 		} else {
 			suspectInsight += "。"
@@ -608,11 +655,11 @@ func buildCLIFailureReport(data *DashboardData, limit int) cliFailureReport {
 	}
 	if len(report.ByReason) > 0 && report.TotalFailures > 0 {
 		top := report.ByReason[0]
-		report.Insights = append(report.Insights, fmt.Sprintf("Top 失败原因是 %s/%s，共 %s 次。", top.Category, top.Reason, formatInt(top.Count)))
+		report.Insights = append(report.Insights, fmt.Sprintf(tr("Top 失败原因是 %s/%s，共 %s 次。"), top.Category, top.Reason, formatInt(top.Count)))
 	}
 	if len(report.ByModelTool) > 0 {
 		top := report.ByModelTool[0]
-		report.Insights = append(report.Insights, fmt.Sprintf("Top 模型工具组合是 %s/%s，失败率 %.1f%%。", top.Model, top.Tool, top.FailureRate))
+		report.Insights = append(report.Insights, fmt.Sprintf(tr("Top 模型工具组合是 %s/%s，失败率 %.1f%%。"), top.Model, top.Tool, top.FailureRate))
 	}
 	return report
 }
@@ -647,10 +694,14 @@ func topSuspectedFailureReason(items []FailureReasonStat) (FailureReasonStat, bo
 }
 
 func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
-	capabilities := providerCapabilitiesFor(data.Provider)
+	return locale(cfg.Language).buildCLICostReport(data, limit)
+}
+
+func (lang locale) buildCLICostReport(data *DashboardData, limit int) cliCostReport {
+	capabilities := lang.providerCapabilitiesFor(data.Provider)
 	report := cliCostReport{Provider: data.Provider, TimeRange: data.TimeRange, Capabilities: &capabilities}
 	if capabilities.CacheNote != "" {
-		report.Insights = append(report.Insights, "缓存口径: "+capabilities.CacheNote+"。")
+		report.Insights = append(report.Insights, lang.text("缓存口径: ")+capabilities.CacheNote+"。")
 	}
 	// CostAnalysis 缺位、或完全没有任何可记账用量时，退回 ModelUsage 视图（至少给出请求数）。
 	// Qoder 的 token 恒 0 但有 credits 与上下文峰值，不能落到这条退回路径上丢数据。
@@ -683,10 +734,10 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 			report.Totals.CacheReadInputTokens += cacheReadTokens
 		}
 		if len(report.ByModel) > 0 {
-			report.Insights = append(report.Insights, fmt.Sprintf("Token 最高模型是 %s，共 %s。", modelDisplayLabel(report.ByModel[0].Model, report.ByModel[0].ModelName), formatCompactInt(report.ByModel[0].TotalTokens)))
+			report.Insights = append(report.Insights, fmt.Sprintf(lang.text("Token 最高模型是 %s，共 %s。"), modelDisplayLabel(report.ByModel[0].Model, report.ByModel[0].ModelName), formatCompactInt(report.ByModel[0].TotalTokens)))
 		}
 		if hasUnsplitCache {
-			report.Insights = append(report.Insights, "降级数据源缺少缓存读写拆分，缓存列未计入；构建完整缓存后可查看。")
+			report.Insights = append(report.Insights, lang.text("降级数据源缺少缓存读写拆分，缓存列未计入；构建完整缓存后可查看。"))
 		}
 		return report
 	}
@@ -708,9 +759,9 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 					top = model
 				}
 			}
-			report.Insights = append(report.Insights, fmt.Sprintf("积分最高模型是 %s，共 %s（Qoder 口径，官方不下发 token）。", modelDisplayLabel(top.Model, top.ModelName), formatCredits(top.Credits)))
+			report.Insights = append(report.Insights, fmt.Sprintf(lang.text("积分最高模型是 %s，共 %s（Qoder 口径，官方不下发 token）。"), modelDisplayLabel(top.Model, top.ModelName), formatCredits(top.Credits)))
 		} else {
-			report.Insights = append(report.Insights, fmt.Sprintf("Token 最高模型是 %s，共 %s。", modelDisplayLabel(report.ByModel[0].Model, report.ByModel[0].ModelName), formatCompactInt(report.ByModel[0].TotalTokens)))
+			report.Insights = append(report.Insights, fmt.Sprintf(lang.text("Token 最高模型是 %s，共 %s。"), modelDisplayLabel(report.ByModel[0].Model, report.ByModel[0].ModelName), formatCompactInt(report.ByModel[0].TotalTokens)))
 		}
 	}
 	if est := report.Totals.EstInputTokens; est > 0 {
@@ -720,7 +771,7 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 				top = model
 			}
 		}
-		report.Insights = append(report.Insights, fmt.Sprintf("估算输入共 ~%s token，最多的是 %s（~%s）——按 context_usage_ratio×模型窗口推算，仅输入侧、含每轮重复计入的缓存上下文；输出侧无锚点不估算。", formatCompactInt(est), modelDisplayLabel(top.Model, top.ModelName), formatCompactInt(top.EstInputTokens)))
+		report.Insights = append(report.Insights, fmt.Sprintf(lang.text("估算输入共 ~%s token，最多的是 %s（~%s）——按 context_usage_ratio×模型窗口推算，仅输入侧、含每轮重复计入的缓存上下文；输出侧无锚点不估算。"), formatCompactInt(est), modelDisplayLabel(top.Model, top.ModelName), formatCompactInt(top.EstInputTokens)))
 	}
 	if len(report.ByProject) > 0 {
 		if report.Totals.TotalTokens == 0 && report.Totals.Credits > 0 {
@@ -731,9 +782,9 @@ func buildCLICostReport(data *DashboardData, limit int) cliCostReport {
 					top = project
 				}
 			}
-			report.Insights = append(report.Insights, fmt.Sprintf("积分最高项目是 %s，共 %s。", top.Project, formatCredits(top.Credits)))
+			report.Insights = append(report.Insights, fmt.Sprintf(lang.text("积分最高项目是 %s，共 %s。"), top.Project, formatCredits(top.Credits)))
 		} else {
-			report.Insights = append(report.Insights, fmt.Sprintf("Token 最高项目是 %s，共 %s。", report.ByProject[0].Project, formatCompactInt(report.ByProject[0].TotalTokens)))
+			report.Insights = append(report.Insights, fmt.Sprintf(lang.text("Token 最高项目是 %s，共 %s。"), report.ByProject[0].Project, formatCompactInt(report.ByProject[0].TotalTokens)))
 		}
 	}
 	return report
@@ -750,6 +801,6 @@ func outputCLI(value any, format string, w io.Writer) error {
 	case "table":
 		return writeTable(value, w)
 	default:
-		return fmt.Errorf("不支持的输出格式 %q，支持 table|json|markdown", format)
+		return fmt.Errorf(tr("不支持的输出格式 %q，支持 table|json|markdown"), format)
 	}
 }

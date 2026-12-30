@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { useState } from 'react'
 import {
   Bar,
@@ -60,9 +61,9 @@ function DimensionTooltip({
     <div style={tooltipStyle}>
       <div className="mb-1 font-medium">{row.name}</div>
       {row.secondary && <div className="text-muted-foreground">{row.secondary}</div>}
-      <div>缓存读 {compact(row.read)}</div>
-      <div>缓存写 {cacheWriteAvailable ? compact(row.write) : '—'}</div>
-      <div>缓存读占比 {row.ratio.toFixed(1)}%</div>
+      <div>{t("缓存读", "Cache reads")} {compact(row.read)}</div>
+      <div>{t("缓存写", "Cache writes")} {cacheWriteAvailable ? compact(row.write) : '—'}</div>
+      <div>{t("缓存读占比", "Cache read share")} {row.ratio.toFixed(1)}%</div>
     </div>
   )
 }
@@ -115,28 +116,28 @@ export function CacheDimensionChart({
   const totalWrite = rows.reduce((s, row) => s + row.write, 0)
   const top = displayRows[0]
   const has = rows.length > 0
-  const dimensionLabel = dimension === 'model' ? '模型' : dimension === 'session' ? '会话' : '项目'
+  const dimensionLabel = dimension === 'model' ? t("模型", "Model") : dimension === 'session' ? t("会话", "Sessions") : t("项目", "Project")
 
   return (
     <ChartCard
-      title="缓存分布"
-      description={`按${dimensionLabel}拆解缓存读${cacheWriteAvailable ? '/写' : ''} token 与读取占比，定位缓存复用差异。`}
-      coverage={cacheWriteAvailable ? undefined : '缓存写 —'}
+      title={t("缓存分布", "Cache breakdown")}
+      description={`${t("按", "By ")}${dimensionLabel}${t("拆解缓存读", " · cache reads")}${cacheWriteAvailable ? t("/写", "/writes") : ''} ${t("token 与读取占比，定位缓存复用差异。", " in tokens and the share served from cache.")}`}
+      coverage={cacheWriteAvailable ? undefined : t("缓存写 —", "Cache writes unavailable")}
       coverageTone="warning"
       insight={
         has ? (
           <>
-            缓存读 {compact(totalRead)} / 写 {cacheWriteAvailable ? compact(totalWrite) : '—'}；缓存读 Top {dimensionLabel}{' '}
-            <strong className="font-mono">{shortName(top.name)}</strong>，占比{' '}
-            <strong>{top.ratio.toFixed(1)}%</strong>。
+            {t("缓存读", "Cache reads")} {compact(totalRead)} {t("/ 写", "/ writes")} {cacheWriteAvailable ? compact(totalWrite) : '—'}{t("；缓存读 Top", ". Most cache reads")} {dimensionLabel}{' '}
+            <strong className="font-mono">{shortName(top.name)}</strong>{t("，占比", ", share ")}{' '}
+            <strong>{top.ratio.toFixed(1)}%</strong>{t('。', '. ')}
             {!cacheWriteAvailable && capabilities?.cache_note && (
-              <span className="text-muted-foreground">（{capabilities.cache_note}）</span>
+              <span className="text-muted-foreground">{t('（', ' (')}{capabilities.cache_note}{t('）', ')')}</span>
             )}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有缓存数据。'
+          t("该时间范围内没有缓存数据。", "No cache data in this period.")
         )
       }
       height={380}
@@ -153,7 +154,7 @@ export function CacheDimensionChart({
                 : 'bg-muted text-muted-foreground hover:bg-muted/80'
             }`}
           >
-            {item === 'model' ? '模型' : item === 'session' ? '会话' : '项目'}
+            {item === 'model' ? t("模型", "Model") : item === 'session' ? t("会话", "Sessions") : t("项目", "Project")}
           </button>
         ))}
       </div>
@@ -188,11 +189,11 @@ export function CacheDimensionChart({
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
             />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="read" name="缓存读" stackId="cache" fill={CACHE_COLORS.read} />
+            <Bar dataKey="read" name={t("缓存读", "Cache reads")} stackId="cache" fill={CACHE_COLORS.read} />
             {cacheWriteAvailable && (
               <Bar
                 dataKey="write"
-                name="缓存写"
+                name={t("缓存写", "Cache writes")}
                 stackId="cache"
                 fill={CACHE_COLORS.write}
                 radius={[0, 4, 4, 0]}
@@ -201,7 +202,7 @@ export function CacheDimensionChart({
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有缓存数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有缓存数据。", "No cache data in this period.")} />
       )}
     </ChartCard>
   )

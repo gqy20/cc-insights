@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -41,12 +42,12 @@ function HookTooltip({ active, payload }: {
         {h.hook_event ? ` · ${h.hook_event}` : ''}
       </div>
       <div className="text-foreground">
-        总 {h.total_count ?? 0}：成功 {h.success_count ?? 0} / 取消{' '}
-        {h.cancelled_count ?? 0} / 失败 {h.error_count ?? 0}
+        {t("总", "Total")} {h.total_count ?? 0}{t("：成功", " · success ")} {h.success_count ?? 0} {t("/ 取消", "/ cancelled")}{' '}
+        {h.cancelled_count ?? 0} {t("/ 失败", "/ failed")} {h.error_count ?? 0}
       </div>
       <div className="text-foreground">
-        失败率 <strong>{fmtRate(h.failure_rate)}</strong> · 平均耗时{' '}
-        <strong>{fmtMs(h.avg_duration_ms)}</strong> · 涉及{' '}
+        {t("失败率", "Failure rate")} <strong>{fmtRate(h.failure_rate)}</strong> {t("· 平均耗时", "· average duration")}{' '}
+        <strong>{fmtMs(h.avg_duration_ms)}</strong> {t("· 涉及", "· affected")}{' '}
         <strong>{h.session_count ?? 0}</strong> session
       </div>
       {h.last_error ? (
@@ -87,26 +88,26 @@ export function HookStatChart({
 
   return (
     <ChartCard
-      title="Hook 运行时间与效果"
-      description="每个 hook 的成功/取消/失败分布与平均耗时。"
+      title={t("Hook 运行时间与效果", "Hook execution")}
+      description={t("每个 hook 的成功/取消/失败分布与平均耗时。", "Successes, cancellations, failures and mean time per hook.")}
       insight={
         has ? (
           <>
-            共 <strong>{totalCalls.toLocaleString()}</strong> 次调用；最不稳定{' '}
-            <strong className="font-mono">{unstable?.hook_name}</strong>（失败率{' '}
-            {fmtRate(unstable?.failure_rate)}，涉及 {unstable?.session_count ?? 0} session）
+            {t("共", "Total")} <strong>{totalCalls.toLocaleString()}</strong> {t("次调用；最不稳定", " calls. Least reliable")}{' '}
+            <strong className="font-mono">{unstable?.hook_name}</strong>{t("（失败率", " (failure rate ")}{' '}
+            {fmtRate(unstable?.failure_rate)}{t("，涉及", ", affecting ")} {unstable?.session_count ?? 0} session{t('）', ')')}
             {slowest && slowest !== unstable ? (
               <>
-                ，最慢 <strong className="font-mono">{slowest.hook_name}</strong>（
-                {fmtMs(slowest.avg_duration_ms)}）
+                {t("，最慢", ". Slowest ")} <strong className="font-mono">{slowest.hook_name}</strong>{t('（', ' (')}
+                {fmtMs(slowest.avg_duration_ms)}{t('）', ')')}
               </>
             ) : null}
-            。
+            {t('。', '. ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 hook 执行数据。'
+          t("该时间范围内没有 hook 执行数据。", "No hook activity in this period.")
         )
       }
       height={340}
@@ -126,13 +127,13 @@ export function HookStatChart({
               axisLine={false}
             />
             <Tooltip content={<HookTooltip />} cursor={{ fill: 'rgb(var(--accent) / 0.3)' }} />
-            <Bar dataKey="success_count" stackId="h" name="成功" fill="rgb(var(--primary))" />
-            <Bar dataKey="cancelled_count" stackId="h" name="取消" fill="rgb(var(--muted-foreground))" radius={[0, 0, 0, 0]} />
-            <Bar dataKey="error_count" stackId="h" name="失败" fill="rgb(var(--destructive))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="success_count" stackId="h" name={t("成功", "Success")} fill="rgb(var(--primary))" />
+            <Bar dataKey="cancelled_count" stackId="h" name={t("取消", "Cancelled")} fill="rgb(var(--muted-foreground))" radius={[0, 0, 0, 0]} />
+            <Bar dataKey="error_count" stackId="h" name={t("失败", "Failed")} fill="rgb(var(--destructive))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 hook 执行数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 hook 执行数据。", "No hook activity in this period.")} />
       )}
     </ChartCard>
   )

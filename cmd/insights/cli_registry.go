@@ -89,7 +89,7 @@ var cmdSum = &Command{
 	Run: func(opts cliOptions) error {
 		if opts.Daily {
 			if err := InitLogger(filepath.Join(filepath.Dir(cfg.CacheDir), "logs")); err != nil {
-				return fmt.Errorf("日志初始化失败: %w", err)
+				return fmt.Errorf(tr("日志初始化失败: %w"), err)
 			}
 			defer CloseLogger()
 			return runDailyDigest(opts)
@@ -177,7 +177,7 @@ var cmdCmd = &Command{
 			return runCommandCompare(opts)
 		}
 		if opts.Project != "" || opts.Model != "" || opts.Family != "" {
-			return fmt.Errorf("--project/--model/--family 需要配合 --compare 使用")
+			return fmt.Errorf("%s", tr("--project/--model/--family 需要配合 --compare 使用"))
 		}
 		return fastRun(func(data *DashboardData, opts cliOptions) error {
 			return outputCLI(buildCLICommandReport(data, opts.Limit), opts.Format, os.Stdout)
@@ -316,18 +316,21 @@ func configFlagSet() *flag.FlagSet {
 }
 
 func printGlobalHelp(w io.Writer) {
-	fmt.Fprintln(w, `cc-insights 分析 Claude Code 的使用数据，把历史会话整理成可解释的证据、判断和改进方向。
+	fmt.Fprintln(w, tr(`cc-insights 分析 Claude Code 的使用数据，把历史会话整理成可解释的证据、判断和改进方向。
 
 用法:
   cc-insights [命令] [参数]
   cc-insights <命令> -h    查看该命令的参数与示例
   不带命令等价于 cc-insights sum
 
-命令:`)
+命令:`))
 	for _, c := range commands {
-		fmt.Fprintf(w, "  %-5s %s\n", c.Name, c.Short)
+		fmt.Fprintf(w, "  %-5s %s\n", c.Name, tr(c.Short))
 	}
-	fmt.Fprintln(w, `
+	if cfg.Language != "en" {
+		fmt.Fprintln(w, "\n试用合成数据：cc-insights rec --demo --detail")
+	}
+	fmt.Fprintln(w, tr(`
 我想看…
   · 整体用法快照              → sum
   · 失败多少、最常见原因      → err
@@ -339,24 +342,24 @@ func printGlobalHelp(w io.Writer) {
   · 怎么改 CLAUDE.md/hooks   → rec
   · 交互式看图、按模型下钻    → web
 
-全局参数（所有命令通用）:`)
+全局参数（所有命令通用）:`))
 	writeFlagSetHelp(w, configFlagSet())
 }
 
 func printCommandHelp(cmd *Command, fs *flag.FlagSet, w io.Writer) {
-	fmt.Fprintf(w, "cc-insights %s — %s\n\n", cmd.Name, cmd.Short)
+	fmt.Fprintf(w, "cc-insights %s — %s\n\n", cmd.Name, tr(cmd.Short))
 	if cmd.Long != "" {
-		fmt.Fprintln(w, cmd.Long)
+		fmt.Fprintln(w, tr(cmd.Long))
 		fmt.Fprintln(w)
 	}
 	if len(cmd.Examples) > 0 {
-		fmt.Fprintln(w, "示例:")
+		fmt.Fprintln(w, tr("示例:"))
 		for _, ex := range cmd.Examples {
 			fmt.Fprintf(w, "  %s\n", ex)
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintln(w, "参数:")
+	fmt.Fprintln(w, tr("参数:"))
 	writeFlagSetHelp(w, fs)
 }
 
@@ -367,6 +370,6 @@ func writeFlagSetHelp(w io.Writer, fs *flag.FlagSet) {
 		if len(f.Name) > 1 {
 			prefix = "--"
 		}
-		fmt.Fprintf(w, "  %-16s %s\n", prefix+f.Name, f.Usage)
+		fmt.Fprintf(w, "  %-16s %s\n", prefix+f.Name, tr(f.Usage))
 	})
 }

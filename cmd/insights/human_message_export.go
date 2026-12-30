@@ -79,7 +79,7 @@ type humanCollector struct {
 }
 
 func newHumanCollector(provider string, tf TimeFilter) *humanCollector {
-	home, _ := os.UserHomeDir()
+	home, _ := insightsHomeDir()
 	return &humanCollector{provider: provider, tf: tf, home: home, seen: map[string]bool{}}
 }
 
@@ -786,7 +786,7 @@ func padDisplay(s string, width int) string {
 // printHumanDailyTable 输出 天×渠道 矩阵（列按总量排序）。
 func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "没有人类提示词记录。")
+		fmt.Fprintln(w, tr("没有人类提示词记录。"))
 		return
 	}
 	providers := map[string]int{}
@@ -817,7 +817,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		dates = append(dates, d)
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
-	header := padDisplay("日期", 11) + padDisplay("渠道→ 合计", 17)
+	header := padDisplay(tr("日期"), 11) + padDisplay(tr("渠道→ 合计"), 17)
 	for _, p := range names {
 		header += fmt.Sprintf("%12s", p)
 	}
@@ -834,7 +834,7 @@ func printHumanDailyTable(w io.Writer, rows []humanDailyRow) {
 		}
 		fmt.Fprintln(w, line)
 	}
-	foot := padDisplay("合计", 11) + fmt.Sprintf("%17d", total)
+	foot := padDisplay(tr("合计"), 11) + fmt.Sprintf("%17d", total)
 	for _, p := range names {
 		foot += fmt.Sprintf("%12d", providers[p])
 	}
@@ -860,7 +860,7 @@ func exportHumanMessages(config Config, tf TimeFilter, opts cliOptions) error {
 			return err
 		}
 		if opts.Export != "-" {
-			Info("人类消息导出完成", "path", opts.Export, "total", len(msgs), "by_provider", fmt.Sprint(counts))
+			Info(tr("人类消息导出完成"), "path", opts.Export, "total", len(msgs), "by_provider", fmt.Sprint(counts))
 		}
 		return nil
 	}
@@ -921,7 +921,7 @@ func collectHumanMessages(targets []humanExportTarget, tf TimeFilter) ([]humanMe
 			err = nil
 		} // 原始导出保留可读取的记录
 		if err != nil {
-			Warn("人类消息导出跳过 provider", "provider", string(target.provider), "error", err.Error())
+			Warn(tr("人类消息导出跳过 provider"), "provider", string(target.provider), "error", err.Error())
 			continue
 		}
 		counts[string(target.provider)] = len(part)

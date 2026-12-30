@@ -61,7 +61,7 @@ func promptWindow(o cliOptions, now time.Time) (TimeFilter, error) {
 		start, e1 := time.ParseInLocation(time.DateOnly, o.Start, promptZone)
 		end, e2 := time.ParseInLocation(time.DateOnly, o.End, promptZone)
 		if e1 != nil || e2 != nil || end.Before(start) {
-			return TimeFilter{}, fmt.Errorf("请按 YYYY-MM-DD 指定有效的 --start 和 --end")
+			return TimeFilter{}, fmt.Errorf("%s", tr("请按 YYYY-MM-DD 指定有效的 --start 和 --end"))
 		}
 		end = end.AddDate(0, 0, 1).Add(-time.Nanosecond)
 		return TimeFilter{Start: &start, End: &end}, nil
@@ -71,7 +71,7 @@ func promptWindow(o cliOptions, now time.Time) (TimeFilter, error) {
 	}
 	days := map[string]int{"24h": 1, "7d": 7, "30d": 30, "90d": 90}[o.Preset]
 	if days == 0 {
-		return TimeFilter{}, fmt.Errorf("无效的 --preset")
+		return TimeFilter{}, fmt.Errorf("%s", tr("无效的 --preset"))
 	}
 	t := now.In(promptZone)
 	start := time.Date(t.Year(), t.Month(), t.Day()+1-days, 0, 0, 0, 0, promptZone)
@@ -81,20 +81,20 @@ func promptWindow(o cliOptions, now time.Time) (TimeFilter, error) {
 
 func runPromptExport(w io.Writer, o cliOptions) error {
 	if !o.Prompts || o.PromptStats == o.PromptDetails || o.Export != "" || o.Daily {
-		return fmt.Errorf("--prompts 需单选 --prompt-stats 或 --prompt-details，不能同时使用 --export 或 --daily")
+		return fmt.Errorf("%s", tr("--prompts 需单选 --prompt-stats 或 --prompt-details，不能同时使用 --export 或 --daily"))
 	}
 	if o.PromptStats && (!promptLabel.MatchString(o.Device) || o.PromptContext || o.PromptKind != "" || o.PromptTopic != "" || o.InferredOnly) {
-		return fmt.Errorf("摘要需要 --device（1–64 个字母、数字、下划线或短横线），不接受明细参数")
+		return fmt.Errorf("%s", tr("摘要需要 --device（1–64 个字母、数字、下划线或短横线），不接受明细参数"))
 	}
 	single := o.ProviderExplicit && o.Provider != ProviderAll && o.Provider != ProviderAuto
 	if o.DataDirExplicit && !single {
-		return fmt.Errorf("--data 需要指定单一 --provider")
+		return fmt.Errorf("%s", tr("--data 需要指定单一 --provider"))
 	}
 	if o.PromptDetails && (!single || o.Start == "" || o.End == "") {
-		return fmt.Errorf("本机明细需要单一 --provider 和 --start、--end")
+		return fmt.Errorf("%s", tr("本机明细需要单一 --provider 和 --start、--end"))
 	}
 	if (o.PromptTopic != "" || o.InferredOnly) && o.TopicRules == "" {
-		return fmt.Errorf("主题筛选需要 --topic-rules")
+		return fmt.Errorf("%s", tr("主题筛选需要 --topic-rules"))
 	}
 	now := time.Now().UTC()
 	tf, err := promptWindow(o, now)
@@ -116,7 +116,7 @@ func runPromptExport(w io.Writer, o cliOptions) error {
 		}
 	}
 	if len(targets) == 0 {
-		return fmt.Errorf("不支持该渠道")
+		return fmt.Errorf("%s", tr("不支持该渠道"))
 	}
 	report := promptSummary{1, o.Device, now.Format(time.RFC3339), "+08:00", map[Provider]string{}, []*promptDay{}}
 	enc := json.NewEncoder(w)
@@ -146,7 +146,7 @@ func runPromptExport(w io.Writer, o cliOptions) error {
 		}
 	}
 	if !ok {
-		return fmt.Errorf("没有成功采集的渠道")
+		return fmt.Errorf("%s", tr("没有成功采集的渠道"))
 	}
 	return nil
 }

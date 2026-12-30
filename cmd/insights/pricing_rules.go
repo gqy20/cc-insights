@@ -102,7 +102,7 @@ func loadPricingRulesData() (string, []byte, string, error) {
 	if path := strings.TrimSpace(cfg.PricingPath); path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return "", nil, "", fmt.Errorf("读取定价规则失败: %w", err)
+			return "", nil, "", fmt.Errorf(tr("读取定价规则失败: %w"), err)
 		}
 		abs, err := filepath.Abs(path)
 		if err != nil {
@@ -115,7 +115,7 @@ func loadPricingRulesData() (string, []byte, string, error) {
 	if defaultPath, ok := defaultExternalPricingRulesPath(); ok {
 		data, err := os.ReadFile(defaultPath)
 		if err != nil {
-			return "", nil, "", fmt.Errorf("读取定价规则失败: %w", err)
+			return "", nil, "", fmt.Errorf(tr("读取定价规则失败: %w"), err)
 		}
 		abs, err := filepath.Abs(defaultPath)
 		if err != nil {
@@ -127,14 +127,14 @@ func loadPricingRulesData() (string, []byte, string, error) {
 
 	data, err := embeddedPricingRules.ReadFile("rules/" + defaultPricingRulesName)
 	if err != nil {
-		return "", nil, "", fmt.Errorf("读取内置定价规则失败: %w", err)
+		return "", nil, "", fmt.Errorf(tr("读取内置定价规则失败: %w"), err)
 	}
 	sum := sha256.Sum256(data)
 	return "embedded:" + hex.EncodeToString(sum[:]), data, "embedded", nil
 }
 
 func defaultExternalPricingRulesPath() (string, bool) {
-	homeDir, err := os.UserHomeDir()
+	homeDir, err := insightsHomeDir()
 	if err != nil || homeDir == "" {
 		return "", false
 	}
@@ -148,10 +148,10 @@ func defaultExternalPricingRulesPath() (string, bool) {
 func parsePricingRules(data []byte, source string) (*pricingRulesSet, error) {
 	var file pricingRulesFile
 	if err := yaml.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("解析定价规则失败 (%s): %w", source, err)
+		return nil, fmt.Errorf(tr("解析定价规则失败 (%s): %w"), source, err)
 	}
 	if file.Version <= 0 {
-		return nil, fmt.Errorf("定价规则版本无效 (%s)", source)
+		return nil, fmt.Errorf(tr("定价规则版本无效 (%s)"), source)
 	}
 
 	rules := &pricingRulesSet{

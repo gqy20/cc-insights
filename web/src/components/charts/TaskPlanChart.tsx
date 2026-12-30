@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -40,12 +41,12 @@ export function TaskPlanChart({
   const entries = lifecycle.entry_count ?? 0
   const exits = lifecycle.exit_count ?? 0
   const stepSummary = data?.plan_steps
-  const title = hasFiles ? 'Plan 文件' : hasSteps ? 'Plan 步骤' : 'Plan'
+  const title = hasFiles ? t("Plan 文件", "Plan files") : hasSteps ? t("Plan 步骤", "Plan steps") : 'Plan'
   const description = hasFiles
-    ? '活跃 Plan 文件规模，观察计划沉淀与轮换。'
+    ? t("活跃 Plan 文件规模，观察计划沉淀与轮换。", "Size of active plan files over time.")
     : hasSteps
-      ? 'Codex update_plan 步骤状态，观察计划推进和重入。'
-      : '计划使用情况。'
+      ? t("Codex update_plan 步骤状态，观察计划推进和重入。", "Progress across Codex update_plan steps.")
+      : t("计划使用情况。", "Plan activity.")
 
   return (
     <ChartCard
@@ -54,19 +55,17 @@ export function TaskPlanChart({
       insight={
         hasFiles ? (
           <>
-            <strong>{fileRows.length}</strong> 个 Plan 文件，进入 {entries} / 退出 {exits}
-            ；最大 <strong className="font-mono">{fileRows[0].file_name}</strong>（{(fileRows[0].char_count ?? 0).toLocaleString()} 字符）。
+            <strong>{fileRows.length}</strong> {t("个 Plan 文件，进入", " plan files, entries ")} {entries} {t("/ 退出", "/ exits")} {exits}
+            {t("；最大", ". Largest ")} <strong className="font-mono">{fileRows[0].file_name}</strong>{t('（', ' (')}{(fileRows[0].char_count ?? 0).toLocaleString()} {t("字符）。", " characters).")}
           </>
         ) : hasSteps ? (
           <>
-            <strong>{stepSummary?.update_events?.toLocaleString() ?? 0}</strong> 次 update_plan，
-            共 <strong>{stepSummary?.total_steps?.toLocaleString() ?? 0}</strong> 个步骤；
-            进入 {entries} / 退出 {exits}，涉及 {lifecycle.sessions_with_plan ?? 0} 个 session。
+            <strong>{stepSummary?.update_events?.toLocaleString() ?? 0}</strong> {t("次 update_plan，\n            共", " update_plan calls, total")} <strong>{stepSummary?.total_steps?.toLocaleString() ?? 0}</strong> {t("个步骤；\n            进入", " steps. Entries ")} {entries} {t("/ 退出", "/ exits")} {exits}{t("，涉及", ", affecting ")} {lifecycle.sessions_with_plan ?? 0} {t("个 session。", " sessions.")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Plan 数据。'
+          t("该时间范围内没有 Plan 数据。", "No plan data in this period.")
         )
       }
       height={340}
@@ -90,7 +89,7 @@ export function TaskPlanChart({
               cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
               labelFormatter={(_, p) => p?.[0]?.payload?.file_path ?? ''}
             />
-            <Bar dataKey="char_count" name="字符" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="char_count" name={t("字符", "Characters")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : hasSteps ? (
@@ -109,9 +108,9 @@ export function TaskPlanChart({
               <Tooltip
                 contentStyle={tooltipStyle}
                 cursor={{ fill: 'rgb(var(--accent) / 0.3)' }}
-                formatter={(v: number) => [v.toLocaleString(), '步骤']}
+                formatter={(v: number) => [v.toLocaleString(), t("步骤", "Steps")]}
               />
-              <Bar dataKey="count" name="步骤" fill="rgb(var(--primary))" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="count" name={t("步骤", "Steps")} fill="rgb(var(--primary))" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
           {topSteps.length > 0 && (
@@ -128,7 +127,7 @@ export function TaskPlanChart({
           )}
         </div>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Plan 数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Plan 数据。", "No plan data in this period.")} />
       )}
     </ChartCard>
   )

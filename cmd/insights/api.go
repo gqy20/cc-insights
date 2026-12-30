@@ -150,6 +150,8 @@ func handleDataAPI(w http.ResponseWriter, r *http.Request) {
 			sendError(w, res.err.Error())
 			return
 		}
+		capabilities := requestLocale(r).providerCapabilitiesFor(res.data.Provider)
+		res.data.Capabilities = &capabilities
 		sendJSON(w, APIResponse{
 			Success: true,
 			Data:    res.data,

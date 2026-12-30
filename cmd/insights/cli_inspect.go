@@ -33,6 +33,10 @@ type cliInspectFailuresReport struct {
 }
 
 func buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInspectFailuresReport {
+	return locale(cfg.Language).buildCLIInspectFailuresReport(data, opts)
+}
+
+func (lang locale) buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInspectFailuresReport {
 	report := cliInspectFailuresReport{
 		TimeRange: data.TimeRange,
 		Filter: cliInspectFailureFilter{
@@ -74,7 +78,7 @@ func buildCLIInspectFailuresReport(data *DashboardData, opts cliOptions) cliInsp
 		sampleLimit = len(matched)
 	}
 	report.Samples = sanitizeFailureSamples(matched[:sampleLimit])
-	report.Insights = buildInspectFailureInsights(report)
+	report.Insights = lang.buildInspectFailureInsights(report)
 	return report
 }
 
@@ -115,20 +119,20 @@ func topSampleCounts(samples []ToolFailureSample, limit int, keyFn func(ToolFail
 	return topNameCounts(counts, limit)
 }
 
-func buildInspectFailureInsights(report cliInspectFailuresReport) []string {
+func (lang locale) buildInspectFailureInsights(report cliInspectFailuresReport) []string {
 	if report.Summary.MatchedSamples == 0 {
-		return []string{"当前过滤条件没有匹配到缓存中的失败样例。"}
+		return []string{lang.text("当前过滤条件没有匹配到缓存中的失败样例。")}
 	}
 	insights := []string{
-		fmt.Sprintf("匹配到 %s/%s 个缓存失败样例。", formatInt(report.Summary.MatchedSamples), formatInt(report.Summary.AvailableSamples)),
+		fmt.Sprintf(lang.text("匹配到 %s/%s 个缓存失败样例。"), formatInt(report.Summary.MatchedSamples), formatInt(report.Summary.AvailableSamples)),
 	}
 	if len(report.Summary.TopTools) > 0 {
 		top := report.Summary.TopTools[0]
-		insights = append(insights, fmt.Sprintf("样例中最常见工具是 %s，共 %s 次。", top.Name, formatInt(top.Count)))
+		insights = append(insights, fmt.Sprintf(lang.text("样例中最常见工具是 %s，共 %s 次。"), top.Name, formatInt(top.Count)))
 	}
 	if len(report.Summary.TopProjects) > 0 {
 		top := report.Summary.TopProjects[0]
-		insights = append(insights, fmt.Sprintf("样例中最集中项目是 %s，共 %s 次。", top.Name, formatInt(top.Count)))
+		insights = append(insights, fmt.Sprintf(lang.text("样例中最集中项目是 %s，共 %s 次。"), top.Name, formatInt(top.Count)))
 	}
 	return insights
 }

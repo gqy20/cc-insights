@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   Bar,
   BarChart,
@@ -35,19 +36,19 @@ export function AgentChart({
 
   return (
     <ChartCard
-      title="Agent 活跃度"
-      description="主链与子链 Agent 的消息量分布。"
+      title={t("Agent 活跃度", "Agent activity")}
+      description={t("主链与子链 Agent 的消息量分布。", "Message counts for main agents and subagents.")}
       insight={
         has ? (
           <>
-            主链工具调用 <strong>{main.toLocaleString()}</strong>，子链{' '}
-            <strong>{side.toLocaleString()}</strong>；最活跃{' '}
-            <strong className="font-mono">{top.agent_id}</strong>（{top.message_count?.toLocaleString()} 消息）。
+            {t("主链工具调用", "Main agent tool calls")} <strong>{main.toLocaleString()}</strong>{t("，子链", ", subagents ")}{' '}
+            <strong>{side.toLocaleString()}</strong>{t("；最活跃", ". Most active ")}{' '}
+            <strong className="font-mono">{top.agent_id}</strong>{t('（', ' (')}{top.message_count?.toLocaleString()} {t("消息）。", " messages).")}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Agent 数据。'
+          t("该时间范围内没有 Agent 数据。", "No agent activity in this period.")
         )
       }
       height={340}
@@ -67,11 +68,11 @@ export function AgentChart({
               axisLine={false}
             />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgb(var(--accent) / 0.3)' }} />
-            <Bar dataKey="message_count" name="消息" fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="message_count" name={t("消息", "Messages")} fill="rgb(var(--primary))" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Agent 数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Agent 数据。", "No agent activity in this period.")} />
       )}
     </ChartCard>
   )

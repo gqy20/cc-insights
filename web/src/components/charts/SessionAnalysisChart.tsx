@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { SessionAnalysisData } from '@/api/types'
 import { ChartCard, ChartEmpty } from './ChartCard'
@@ -31,18 +32,18 @@ export function SessionAnalysisChart({
 
   return (
     <ChartCard
-      title="Session 结局"
-      description="completed / failed / cancelled 分布。"
+      title={t("Session 结局", "Session outcomes")}
+      description={t("completed / failed / cancelled 分布。", "Completed, failed and cancelled sessions.")}
       insight={
         has ? (
           <>
-            共 <strong>{total.toLocaleString()}</strong> Session，完成率{' '}
-            <strong>{rate}%</strong>。
+            {t("共", "Total")} <strong>{total.toLocaleString()}</strong> {t("Session，完成率", " sessions, completion rate ")}{' '}
+            <strong>{rate}%</strong>{t('。', '. ')}
           </>
         ) : loading ? (
-          '加载中…'
+          t("加载中…", "Loading…")
         ) : (
-          '该时间范围内没有 Session 结局数据。'
+          t("该时间范围内没有 Session 结局数据。", "No session outcomes in this period.")
         )
       }
       height={300}
@@ -72,7 +73,7 @@ export function SessionAnalysisChart({
           </PieChart>
         </ResponsiveContainer>
       ) : (
-        <ChartEmpty text={loading ? '加载中…' : '该时间范围内没有 Session 结局数据。'} />
+        <ChartEmpty text={loading ? t("加载中…", "Loading…") : t("该时间范围内没有 Session 结局数据。", "No session outcomes in this period.")} />
       )}
     </ChartCard>
   )

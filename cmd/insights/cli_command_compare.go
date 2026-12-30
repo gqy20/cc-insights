@@ -58,7 +58,7 @@ func runCommandCompare(opts cliOptions) error {
 		return err
 	}
 	if err := InitLogger(filepath.Join(filepath.Dir(cfg.CacheDir), "logs")); err != nil {
-		return fmt.Errorf("日志初始化失败: %w", err)
+		return fmt.Errorf(tr("日志初始化失败: %w"), err)
 	}
 	defer CloseLogger()
 	report, err := buildCommandCompareReportFromConfig(cfg, tf, preset, opts)
@@ -74,7 +74,7 @@ func runCommandCompare(opts cliOptions) error {
 func commandCompareProviders(config Config) ([]Provider, error) {
 	if config.DataDirExplicit {
 		if config.ProviderExplicit && config.Provider == ProviderAll {
-			return nil, fmt.Errorf("--compare --provider all 不支持自定义 --data（各渠道使用各自默认数据目录）")
+			return nil, fmt.Errorf("%s", tr("--compare --provider all 不支持自定义 --data（各渠道使用各自默认数据目录）"))
 		}
 		if !config.ProviderExplicit || config.Provider == "" || config.Provider == ProviderAuto {
 			return []Provider{resolveProvider(ProviderAuto, config.DataDir)}, nil
@@ -142,7 +142,7 @@ func loadCommandCompareSources(config Config, load commandCacheLoader) (commandC
 		}
 		cache, err := load(sub)
 		if err != nil || cache == nil {
-			Warn("命令分层对比跳过 provider", "provider", string(provider), "error", fmt.Sprint(err))
+			Warn(tr("命令分层对比跳过 provider"), "provider", string(provider), "error", fmt.Sprint(err))
 			sources.skipped = append(sources.skipped, string(provider))
 			continue
 		}
@@ -168,7 +168,7 @@ func buildCommandCompareReport(tf TimeFilter, preset string, sources []providerC
 		Capabilities:     providerCapabilitiesList(included),
 	}
 	report.TotalStrata = len(report.Strata)
-	report.Insights = buildCommandCompareInsights(report)
+	report.Insights = locale(cfg.Language).buildCommandCompareInsights(report)
 	return report
 }
 
@@ -413,16 +413,16 @@ func wilsonFailureRateCI(failures, calls int) (float64, float64) {
 	return math.Max(0, center-margin) * 100, math.Min(1, center+margin) * 100
 }
 
-func buildCommandCompareInsights(report *cliCommandCompareReport) []string {
+func (lang locale) buildCommandCompareInsights(report *cliCommandCompareReport) []string {
 	insights := make([]string, 0, 4)
 	if len(report.SkippedProviders) > 0 {
-		insights = append(insights, fmt.Sprintf("跳过无数据或不可用的渠道: %s。", strings.Join(report.SkippedProviders, ", ")))
+		insights = append(insights, fmt.Sprintf(lang.text("跳过无数据或不可用的渠道: %s。"), strings.Join(report.SkippedProviders, ", ")))
 	}
 	if len(report.Strata) == 0 {
-		insights = append(insights, "当前筛选下没有可比较的命令分层数据（失败率口径：确认失败/调用数；疑似文本失败与缺失结果不计为失败）。")
+		insights = append(insights, lang.text("当前筛选下没有可比较的命令分层数据（失败率口径：确认失败/调用数；疑似文本失败与缺失结果不计为失败）。"))
 		return insights
 	}
-	insights = append(insights, fmt.Sprintf("共 %d 个分层，覆盖渠道: %s。失败率 = 确认失败 / 调用数；疑似文本命中不计为失败，missing 单列。", len(report.Strata), strings.Join(report.Providers, ", ")))
+	insights = append(insights, fmt.Sprintf(lang.text("共 %d 个分层，覆盖渠道: %s。失败率 = 确认失败 / 调用数；疑似文本命中不计为失败，missing 单列。"), len(report.Strata), strings.Join(report.Providers, ", ")))
 
 	var top *cliCommandStratum
 	lowCount := 0
@@ -439,15 +439,15 @@ func buildCommandCompareInsights(report *cliCommandCompareReport) []string {
 	}
 	if top != nil {
 		insights = append(insights, fmt.Sprintf(
-			"样本量 ≥%d 的分层中失败率最高: %s | %s | %s | %s（%d/%d = %.1f%%，95%% CI %.1f–%.1f%%）。",
+			lang.text("样本量 ≥%d 的分层中失败率最高: %s | %s | %s | %s（%d/%d = %.1f%%，95%% CI %.1f–%.1f%%）。"),
 			report.MinSampleCalls, top.Provider, top.Project, top.Model, top.Family,
 			top.FailureCount, top.CallCount, top.FailureRate, top.ConfidenceLow, top.ConfidenceHigh,
 		))
 	} else if lowCount > 0 {
-		insights = append(insights, fmt.Sprintf("所有 %d 个分层的调用数都低于 %d，已标记 low_sample；不要仅据失败率排序判断智能体优劣。", lowCount, report.MinSampleCalls))
+		insights = append(insights, fmt.Sprintf(lang.text("所有 %d 个分层的调用数都低于 %d，已标记 low_sample；不要仅据失败率排序判断智能体优劣。"), lowCount, report.MinSampleCalls))
 	}
 	if lowCount > 0 && top != nil {
-		insights = append(insights, fmt.Sprintf("%d 个分层调用数低于 %d（low_sample），未参与最高失败率结论。", lowCount, report.MinSampleCalls))
+		insights = append(insights, fmt.Sprintf(lang.text("%d 个分层调用数低于 %d（low_sample），未参与最高失败率结论。"), lowCount, report.MinSampleCalls))
 	}
 	// 信号覆盖核验提示：调用很多但确认失败为 0 的渠道，可能是真实无失败，也可能是失败信号未解析。
 	type providerCoverage struct {
@@ -467,7 +467,7 @@ func buildCommandCompareInsights(report *cliCommandCompareReport) []string {
 	for _, provider := range report.Providers {
 		cov := coverage[provider]
 		if cov != nil && cov.calls >= 100 && cov.failures == 0 {
-			insights = append(insights, fmt.Sprintf("口径待核验: %s 渠道 %d 次命令调用确认失败为 0，请核对该渠道结构化失败信号是否覆盖完整。", provider, cov.calls))
+			insights = append(insights, fmt.Sprintf(lang.text("口径待核验: %s 渠道 %d 次命令调用确认失败为 0，请核对该渠道结构化失败信号是否覆盖完整。"), provider, cov.calls))
 		}
 	}
 	return insights
